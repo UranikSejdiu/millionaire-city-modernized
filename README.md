@@ -8,13 +8,21 @@ Current development status, verification results and known gaps: `docs/status.md
 
 ## Download And Play
 
-For normal play, use a portable release for your operating system:
+Download the Windows x64 installer or the Android 10+ APK from [Releases](https://github.com/UranikSejdiu/millionaire-city-modernized/releases).
+Back up your city in **Settings → City save** before updating. Install over your existing game to keep your profile.
 
-1. Download the latest `MillionaireCityRebuilt-*-portable-*-x64.zip` from GitHub Releases.
-2. Extract the ZIP.
-3. Run the included Millionaire City Rebuilt app.
+## Publish Windows and Android together
 
-No installer is required.
+Open [Build & Publish Release](https://github.com/UranikSejdiu/millionaire-city-modernized/actions/workflows/release.yml),
+choose **Run workflow** on **main**, and enter the next game version, for example `0.2.2`.
+Leave **Test builds only** unchecked to publish. Check it to verify both builds without creating a tag or release.
+
+The workflow stamps both builds in temporary checkouts, checks the Windows version, verifies the Android
+update signature and runs CI. It publishes both installers and their SHA-256 checksums together.
+Temporary workflow artifacts expire after one day. Release downloads stay available.
+Existing tags and releases are protected. If an upload fails, check the unpublished draft before retrying.
+Android signing uses the main-only `android-release` environment with `ANDROID_KEYSTORE_BASE64` and
+`ANDROID_SIGNING_PASSWORD`. Keep the original signing identity for all updates.
 
 ## Building
 

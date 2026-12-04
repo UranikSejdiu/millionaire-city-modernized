@@ -1,6 +1,14 @@
 name: Build Desktop Apps
 
 on:
+  workflow_call:
+    inputs:
+      windows_only:
+        type: boolean
+        default: true
+      release_version:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       windows_only:
@@ -21,6 +29,13 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Set the installer version
+        if: inputs.release_version != ''
+        env:
+          VERSION: ${{ inputs.release_version }}
+        run: python scripts/release-version.py "$env:VERSION"
+        shell: pwsh
+
       - name: Install Tauri system dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -31,10 +46,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            apps/desktop/package-lock.json
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -57,6 +68,16 @@ jobs:
       # Build on the runner's own OS and CPU: no cross-compiling.
       - name: Build the desktop app
         run: npm --prefix apps/desktop run build -- --bundles ${{ fromJSON('{"Windows":"nsis","Linux":"deb,appimage,rpm","macOS":"dmg"}')[runner.os] }}
+
+      - name: Verify the Windows installer
+        if: runner.os == 'Windows' && inputs.release_version != ''
+        env:
+          VERSION: ${{ inputs.release_version }}
+        run: |
+          $files = @(Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis/*.exe)
+          if ($files.Count -ne 1 -or $files[0].VersionInfo.ProductVersion -ne $env:VERSION) {
+            throw "Expected one Windows installer for $env:VERSION"
+          }
 
       - name: Upload installers
         uses: actions/upload-artifact@v4

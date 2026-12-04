@@ -1,0 +1,196 @@
+name: Build & Publish Release
+run-name: Millionaire City ${{ inputs.version }} · ${{ inputs.test_only && 'Test only' || 'Publish' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Game version for Windows and Android (example 0.2.2)
+        type: string
+        required: true
+      test_only:
+        description: Test builds only, skip publishing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: millionaire-city-release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  check:
+    name: Check main and version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reject duplicate releases and downgrades
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_ONLY: ${{ inputs.test_only }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Run releases from main"; exit 1; }
+          if [[ "$TEST_ONLY" == true ]]; then
+            python3 scripts/release-version.py "$VERSION"
+          else
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > versions.txt
+            gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name' >> versions.txt
+            python3 scripts/release-version.py "$VERSION" --check-tags < versions.txt
+          fi
+
+  tests:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  windows:
+    needs: check
+    uses: ./.github/workflows/build-portable.yml
+    with:
+      windows_only: true
+      release_version: ${{ inputs.version }}
+
+  android:
+    name: Build Android
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.4.1
+          cache-disabled: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - name: Prepare game and Android SDK
+        run: |
+          python3 scripts/release-version.py "$VERSION"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
+      - name: Compile the client and both Android architectures
+        run: |
+          npm ci
+          npm run build -w @mcity/shared
+          npm run build:opt -w @mcity/client
+          python3 android/build-native.py
+          python3 android/stage.py
+          gradle --no-daemon -p android :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-android-internal
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  sign:
+    name: Sign and verify Android
+    needs: [android, tests]
+    runs-on: ubuntu-24.04
+    environment: android-release
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-android-internal
+      - name: Prepare signing tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+      - name: Sign with the existing app identity
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/release.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+          unset KEYSTORE
+          apksigner sign --ks "$key" --ks-type PKCS12 --ks-key-alias millionaire-city \
+            --ks-pass env:PASSWORD --key-pass env:PASSWORD --out game.apk app-release-unsigned.apk
+      - name: Verify signing certificate, update code, package and alignment
+        run: |
+          set -euo pipefail
+          apksigner verify --print-certs game.apk > cert.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: ce031a770ab10181354614010ddee0035da00071bc4f924e7677a8dc71ab4f01' cert.txt
+          zipalign -c -P 16 4 game.apk
+          IFS=. read -r major minor patch <<< "$VERSION"
+          code=$((major * 1000000 + minor * 1000 + patch - 999))
+          aapt dump badging game.apk > manifest.txt
+          grep -F "package: name='com.millionairecity.rebuilt' versionCode='$code' versionName='$VERSION'" manifest.txt
+          unzip -tq game.apk assets/game.zip lib/arm64-v8a/libmcity_android.so lib/x86_64/libmcity_android.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: millionaire-city-android-universal
+          path: game.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  release:
+    name: ${{ inputs.test_only && 'Verify release files' || 'Publish both installers' }}
+    needs: [windows, sign]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: millionaire-city-windows-x64
+          path: windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: millionaire-city-android-universal
+          path: android
+      - name: Prepare release files
+        run: |
+          set -euo pipefail
+          mkdir dist
+          mv windows/nsis/*.exe "dist/Millionaire-City-$VERSION-Windows-x64-setup.exe"
+          mv android/game.apk "dist/Millionaire-City-$VERSION-Android-universal.apk"
+          cd dist
+          sha256sum *.apk *.exe > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish only after GitHub verifies all three files
+        if: ${{ !inputs.test_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd dist
+          tag="v$VERSION"
+          repo="$GITHUB_REPOSITORY"
+          gh release create "$tag" --repo "$repo" --target "$GITHUB_SHA" --draft \
+            --title "Millionaire City $VERSION - Windows and Android" --generate-notes \
+            --notes "Download the Windows x64 setup EXE or the Android 10+ universal APK. Install over the existing game to keep your city. Back up first with Settings → City save → Export save.
+
+          Thanks to [wman810](https://github.com/wman810/millionaire-city-rebuilt) and [sacca97](https://github.com/sacca97/millionaire-city-rebuilt). Original game by Digital Chocolate."
+          gh release upload "$tag" --repo "$repo" *.apk *.exe SHA256SUMS.txt
+          id=$(gh release view "$tag" --repo "$repo" --json databaseId --jq .databaseId)
+          gh api "repos/$repo/releases/$id" --jq '.assets[] | [.name,.digest] | @tsv' > ../remote.tsv
+          for file in *.apk *.exe SHA256SUMS.txt; do
+            hash=$(sha256sum "$file" | cut -d' ' -f1)
+            grep -Fx "$file"$'\t'"sha256:$hash" ../remote.tsv
+          done
+          gh api --method PATCH "repos/$repo/releases/$id" -F draft=false -f make_latest=true --silent
+          echo "[Open release](https://github.com/$repo/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
