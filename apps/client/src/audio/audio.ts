@@ -11,6 +11,8 @@ export class AudioManager {
   private buffers = new Map<string, Promise<AudioBuffer | null>>();
   private musicGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
+  private musicVolume = 1;
+  private sfxVolume = 1;
   private current: { name: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private wantedMusic: SoundName | null = null;
   musicOn = true;
@@ -46,6 +48,8 @@ export class AudioManager {
     this.persist();
   }
   setVolume(music: number, sfx: number): void {
+    this.musicVolume = music;
+    this.sfxVolume = sfx;
     if (this.musicGain) this.musicGain.gain.value = music;
     if (this.sfxGain) this.sfxGain.gain.value = sfx;
   }
@@ -119,6 +123,8 @@ export class AudioManager {
     this.ctx = new AC();
     this.musicGain = this.ctx.createGain();
     this.sfxGain = this.ctx.createGain();
+    this.musicGain.gain.value = this.musicVolume;
+    this.sfxGain.gain.value = this.sfxVolume;
     this.musicGain.connect(this.ctx.destination);
     this.sfxGain.connect(this.ctx.destination);
     return this.ctx;
