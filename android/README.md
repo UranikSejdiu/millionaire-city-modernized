@@ -21,3 +21,10 @@ To produce an update for an existing installation, provide the existing signing 
 `MCITY_ANDROID_KEY_PASSWORD`. The APK version follows the desktop version.
 The first launch of an upgrade backs up the city database in `files/city/backups`.
 `assembleDebug` builds a separate preview application.
+
+Use **Settings → City save** to transfer your city between Android and Windows.
+**Export save** opens the Android file picker and writes a portable `.mcity-save` file.
+**Import save** accepts that file, an export from the old Ruffle build, or the SQLite
+file from a closed copy of the game. Confirming the import backs up the current city
+before loading the selected city. The portable file transfers city data and game
+settings. The separate profile picture stays on its original device.

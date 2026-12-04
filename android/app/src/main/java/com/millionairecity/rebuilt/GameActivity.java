@@ -12,6 +12,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -20,16 +21,22 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
 public final class GameActivity extends Activity {
     private static final int PICK_FILE = 1;
+    private static final int SAVE_FILE = 2;
+    private static final int MAX_SAVE_BYTES = 16 * 1024 * 1024;
     private static final int GAME_BACKGROUND = 0xff1d2a1f;
     private WebView game;
     private ValueCallback<Uri[]> fileCallback;
+    private byte[] pendingExport;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -107,6 +114,7 @@ public final class GameActivity extends Activity {
                 return true;
             }
         });
+        game.addJavascriptInterface(new SaveExport(), "MillionaireCityFiles");
         content.addView(game, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(content);
@@ -118,13 +126,70 @@ public final class GameActivity extends Activity {
             });
     }
 
+    private final class SaveExport {
+        @JavascriptInterface
+        public void exportCity(String filename, String save) {
+            if (save == null || save.length() > MAX_SAVE_BYTES || filename == null
+                    || !filename.matches("Millionaire-City-\\d{4}-\\d{2}-\\d{2}\\.mcity-save")) {
+                showExportResult("Could not export your city.");
+                return;
+            }
+            byte[] bytes = save.getBytes(StandardCharsets.UTF_8);
+            if (bytes.length > MAX_SAVE_BYTES) {
+                showExportResult("This save is too large to export.");
+                return;
+            }
+            runOnUiThread(() -> {
+                if (isDestroyed() || pendingExport != null) return;
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("application/octet-stream");
+                intent.putExtra(Intent.EXTRA_TITLE, filename);
+                pendingExport = bytes;
+                try {
+                    startActivityForResult(intent, SAVE_FILE);
+                } catch (ActivityNotFoundException error) {
+                    pendingExport = null;
+                    showExportResult("No file picker is available.");
+                }
+            });
+        }
+    }
+
+    private void showExportResult(String message) {
+        runOnUiThread(() -> {
+            if (isDestroyed() || game == null) return;
+            game.evaluateJavascript("window.dispatchEvent(new CustomEvent('mcity-save-export-result',{detail:"
+                + JSONObject.quote(message) + "}))", null);
+        });
+    }
+
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != PICK_FILE || fileCallback == null) return;
-        ValueCallback<Uri[]> callback = fileCallback;
-        fileCallback = null;
-        callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        if (request == PICK_FILE && fileCallback != null) {
+            ValueCallback<Uri[]> callback = fileCallback;
+            fileCallback = null;
+            callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        } else if (request == SAVE_FILE && pendingExport != null) {
+            byte[] save = pendingExport;
+            pendingExport = null;
+            Uri destination = result == RESULT_OK && data != null ? data.getData() : null;
+            if (destination == null) {
+                showExportResult("Export canceled.");
+                return;
+            }
+            new Thread(() -> {
+                try (OutputStream output = getContentResolver().openOutputStream(destination, "wt")) {
+                    if (output == null) throw new IOException("Could not open the export file.");
+                    output.write(save);
+                } catch (IOException | SecurityException error) {
+                    showExportResult("Could not save the export.");
+                    return;
+                }
+                showExportResult("City save exported.");
+            }, "mcity-save-export").start();
+        }
     }
 
     @Override
@@ -143,6 +208,7 @@ public final class GameActivity extends Activity {
     protected void onDestroy() {
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         if (game != null) {
+            game.removeJavascriptInterface("MillionaireCityFiles");
             ((FrameLayout) game.getParent()).removeView(game);
             game.destroy();
         }

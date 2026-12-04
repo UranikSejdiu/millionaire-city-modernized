@@ -3,6 +3,7 @@ import { Widget, localBounds } from "../../gui/widget";
 import { uiBus } from "../bus";
 import type { UiContext } from "../context";
 import { savePlayerSettings, type VolumeChannel } from "./player-settings";
+import { createSaveTransfer } from "./save-transfer";
 import { getQuality, persistGameConfig, setQualityLocal } from "./settings";
 import "./options.css";
 
@@ -92,7 +93,7 @@ export class OptionsPanel {
       this.action("Done", () => dialog.close()),
     );
 
-    dialog.append(title, audioGroup, displayGroup, actions);
+    dialog.append(title, audioGroup, displayGroup, createSaveTransfer(this.ctx), actions);
     this.el.appendChild(dialog);
     const toggle = new Button(w.part("options"));
     toggle.setTip("Settings");

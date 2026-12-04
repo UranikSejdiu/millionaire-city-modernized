@@ -166,4 +166,42 @@ describe("command layer against the real server", () => {
     const reloaded = await boot(path);
     expect((await reloaded.conn.query("get_game_config"))?._dat).toMatchObject(settings);
   });
+
+  it("previews and restores a portable city from another save", async () => {
+    const source = await boot(tmpDb());
+    const { gc, queue } = session(source.conn, await source.world());
+    queue.sendCommand(gc.cityName("Export Town"));
+    queue.sendCommand(gc.addRoad(33, 33));
+    await queue.drain();
+    const transfer = (app: Awaited<ReturnType<typeof boot>>, action: string, body?: BodyInit) => fetch(
+      `${app.app.baseUrl}/local/save-transfer`,
+      { method: "POST", headers: { "X-MCity-Session": app.conn.token, "X-MCity-Save-Action": action }, body }
+    );
+    const exportResponse = await transfer(source, "export");
+    expect(exportResponse.status).toBe(200);
+    const save = await exportResponse.text();
+    expect(JSON.parse(save)).toMatchObject({ format: "millionaire-city-local-save", version: 1 });
+
+    const targetPath = tmpDb();
+    const target = await boot(targetPath);
+    const original = await target.world();
+    expect((await transfer(target, "preview", "not a save")).status).toBe(400);
+    const preview = await transfer(target, "preview", save);
+    expect(preview.status).toBe(200);
+    const { ticket, city } = await preview.json() as { ticket: string; city: string };
+    expect(city).toBe("Export Town");
+    expect((await target.world()).profile.cityName).toBe(original.profile.cityName);
+    expect((await transfer(target, "import", "wrong ticket")).status).toBe(400);
+    expect((await transfer(target, "import", ticket)).status).toBe(200);
+    expect((await transfer(target, "import", ticket)).status).toBe(403);
+    expect(fs.readdirSync(path.join(path.dirname(targetPath), "backups"))).toEqual(
+      expect.arrayContaining([expect.stringMatching(/before-save-import\.sqlite$/)])
+    );
+
+    await apps.pop()?.stop();
+    const reloaded = await boot(targetPath);
+    const cityState = await reloaded.world();
+    expect(cityState.profile.cityName).toBe("Export Town");
+    expect(cityState.roads).toContainEqual([33, 33]);
+  });
 });

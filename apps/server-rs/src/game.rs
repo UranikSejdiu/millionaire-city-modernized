@@ -5,6 +5,7 @@ use crate::http::{status_only, text, Req, Resp};
 use crate::protocol::{build_command_envelope, build_login_envelope, normalize_incoming_command_list, packet};
 use crate::repository::{get_profile_container_mut, tags, Res, SaveRepository, DEFAULT_SYNC};
 use crate::rules::GoldPackageReward;
+use crate::save_transfer::REQUIRE_SIGNATURE;
 use crate::util::{js_number, js_number_to_string, js_string, js_string_or_empty, random_hex};
 use axum::http::StatusCode;
 use md5_hash::md5_hex;
@@ -56,7 +57,7 @@ fn is_signature_valid(body: &Value, session_token: &str) -> bool {
     params.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
     let serialized = params.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");
     let expected = md5_hex(&format!("{serialized}{session_token}Host4h"));
-    expected == provided || provided == "pass"
+    expected == provided
 }
 
 fn msg_count_value(payload: &Value) -> Value {
@@ -111,6 +112,16 @@ pub fn handle_game(ctx: &GameContext, req: &Req) -> Resp {
         return xml(build_login_envelope(packet("logOK", dat, Some(DEFAULT_SYNC))));
     }
 
+    let token = ctx.repo.get_session(user.id).map(|s| s.token).unwrap_or_default();
+    if !is_signature_valid(&req.body, &token) {
+        if ctx.repo.get_meta(REQUIRE_SIGNATURE).as_deref() == Some("1") {
+            return status_only(StatusCode::FORBIDDEN);
+        }
+        if req.body.get("sig").and_then(Value::as_str) != Some("pass") {
+            eprintln!("[game] Ignoring signature mismatch for cmd={cmd}.");
+        }
+    }
+
     if cmd == "payments" {
         let payment = parse_data(&req.body);
         let awarded = apply_offline_payment(ctx.repo, user.id, &payment, ctx.gold_rewards, ctx.cash_to_coins).unwrap_or(0);
@@ -130,11 +141,6 @@ pub fn handle_game(ctx: &GameContext, req: &Req) -> Resp {
             None,
         );
         return xml(build_command_envelope(vec![command], &json!(-1), sync));
-    }
-
-    let token = ctx.repo.get_session(user.id).map(|s| s.token).unwrap_or_default();
-    if !is_signature_valid(&req.body, &token) {
-        eprintln!("[game] Ignoring signature mismatch for cmd={cmd}.");
     }
 
     if cmd != "cmdList" {

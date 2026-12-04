@@ -1,6 +1,6 @@
 [package]
 name = "millionaire-city"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "Millionaire City desktop app: Tauri window around the web client, with the Rust game server embedded"
 publish = false

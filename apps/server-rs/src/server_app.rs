@@ -14,6 +14,7 @@ use crate::launcher::{render_launcher_html, LauncherOptions, LAUNCHER_CONTENT_SE
 use crate::local_api::*;
 use crate::repository::SaveRepository;
 use crate::rules::{self, GoldPackageReward};
+use crate::save_transfer::{self, SaveTransfer};
 use crate::tls;
 use crate::util::{decode_uri_component, hex, parse_query};
 use axum::extract::{Request, State};
@@ -40,6 +41,7 @@ pub struct AppState {
     pub level_xp_thresholds: Vec<f64>,
     pub archived_item_swfs: HashSet<String>,
     pub client_static: Option<ClientStatic>,
+    save_transfer: SaveTransfer,
     /// The TS server is single-threaded: every state-touching request runs to completion alone. Same here.
     /// Shared with the Facebook shim: every request that touches the save runs alone.
     pub lock: Arc<tokio::sync::Mutex<()>>,
@@ -66,10 +68,16 @@ async fn entry(State(state): State<Arc<AppState>>, request: Request) -> Resp {
     let path = parts.uri.path().to_string();
     let original_url = parts.uri.path_and_query().map(|p| p.as_str().to_string()).unwrap_or_else(|| path.clone());
     let query = parse_query(parts.uri.query().unwrap_or(""));
-    let bytes = match axum::body::to_bytes(body, BODY_LIMIT).await {
+    let transfer = parts.method == Method::POST && path == save_transfer::PATH;
+    let limit = if transfer { save_transfer::MAX_BYTES } else { BODY_LIMIT };
+    let bytes = match axum::body::to_bytes(body, limit).await {
         Ok(b) => b,
         Err(_) => return error_page(StatusCode::PAYLOAD_TOO_LARGE, "PayloadTooLargeError: request entity too large"),
     };
+    if transfer {
+        let _g = state.lock.lock().await;
+        return state.save_transfer.handle(&state.repo, &parts.headers, &bytes);
+    }
     let content_type = parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).map(String::from);
     let body = match parse_body(content_type.as_deref(), &bytes) {
         Ok(b) => b,
@@ -515,6 +523,7 @@ pub async fn start(mut config: ServerConfig) -> Result<RunningServer, String> {
         level_xp_thresholds,
         archived_item_swfs,
         client_static,
+        save_transfer: SaveTransfer::default(),
         lock: lock.clone(),
         config: config.clone(),
     });

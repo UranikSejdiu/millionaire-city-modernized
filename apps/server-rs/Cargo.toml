@@ -32,8 +32,6 @@ bytes = "1"
 http-body-util = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 indexmap = "2"
-
-[dev-dependencies]
 tempfile = "3"
 
 # docs/rust-server-performance.md. panic stays "unwind": game.rs turns a panicking command handler into the TS `offlineError`

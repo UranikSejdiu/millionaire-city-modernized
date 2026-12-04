@@ -94,7 +94,7 @@ impl SaveRepository {
         }
     }
 
-    fn clear_cache(&self) {
+    pub(crate) fn clear_cache(&self) {
         self.cache.lock().unwrap_or_else(|p| p.into_inner()).docs.clear();
     }
 
@@ -433,7 +433,7 @@ fn get_player_company_container(doc: &Value) -> Option<&Value> {
 }
 
 /// repository.ts:296 `isLegacyBrokenUniverse`
-fn is_legacy_broken_universe(document: &Value) -> bool {
+pub(crate) fn is_legacy_broken_universe(document: &Value) -> bool {
     let Some(root) = document.get("universe").and_then(Value::as_array) else { return true };
     let profile_container = find_entry(root, "Profile");
     let world_container = find_entry(root, "World");
@@ -466,7 +466,7 @@ fn is_legacy_broken_universe(document: &Value) -> bool {
         || map_container.is_none()
 }
 
-fn is_legacy_broken_game_config(doc: &Value) -> bool {
+pub(crate) fn is_legacy_broken_game_config(doc: &Value) -> bool {
     !["music", "sound", "quality"].iter().all(|k| doc.get(*k).map(Value::is_string).unwrap_or(false))
 }
 
