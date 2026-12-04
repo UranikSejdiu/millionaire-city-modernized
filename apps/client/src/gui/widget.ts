@@ -2,7 +2,7 @@
  * Widget: one instantiated layout.json class (e.g. popup_confirm) as DOM, with named-part lookup (AS: mBox["title"]) and
  * DCTextField-style text setters. Parts are cheap handles onto GuiNode + HTMLElement.
  */
-import { renderNode, findAllNamed, type NodeMap } from './dom';
+import { renderNode, leafTexture, findAllNamed, type NodeMap } from './dom';
 import { fitTextToBox, type FitOptions } from './textfit';
 import { parseColorSpans } from './i18n';
 import { fontCss, fontSpecFor } from './fontmap';
@@ -37,7 +37,14 @@ export function localBounds(node: GuiNode, includeInvisible = false, upStateOnly
       for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) add([m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5], m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
     }
     const kids = upStateOnly || !n.states ? n.children : Object.values(n.states).flat();
-    for (const c of kids) rec(c, mul(m, c.matrix));
+    // A mask bounds the following depths. The backing artwork (often a
+    // rotating sunburst) can be much larger than the visible panel.
+    let maskedThrough = -1;
+    for (const c of kids) {
+      if (c.depth <= maskedThrough) continue;
+      rec(c, mul(m, c.matrix));
+      if (c.maskUntilDepth !== undefined && leafTexture(c, c.matrix)) maskedThrough = c.maskUntilDepth;
+    }
   };
   rec(node, [1, 0, 0, 1, 0, 0]);
   return acc;

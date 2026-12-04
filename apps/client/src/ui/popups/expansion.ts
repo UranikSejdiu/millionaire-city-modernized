@@ -174,6 +174,7 @@ export function mountPlotOverlays(ctx: UiContext): void {
       w.part('locked').setVisible(ex.states[plot] !== 1); // Background.as:401 hides `locked` for TYPE_NORMAL
       const sign = document.createElement('div');
       sign.style.cssText = `position:absolute;left:0;top:0;z-index:2;transform-origin:0 0;pointer-events:${ex.states[plot] === 1 ? 'auto' : 'none'};cursor:pointer`;
+      sign.className = "mc-expansion-sign";
       sign.appendChild(w.root);
       if (ex.states[plot] === 1) {
         // The widget parts are pointer-events:none, so give the sign a hit box (the board without its legs); Map.as BuyAreaCursor on hover.

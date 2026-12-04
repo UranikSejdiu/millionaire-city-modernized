@@ -62,7 +62,7 @@ export class StoragePopup {
       this.popup = popup;
       probe().appendChild(popup.boxEl);
       w.setText('Title', getText('TID_POPUP_STORAGE_TITLE'));
-      w.part('text_info').get('text_info').setText(getText('TID_STORAGE_EMPTY'));
+      w.part('text_info').get('text_info').setText('Storage is empty. Gifts you receive will appear here.');
       const close = new Button(w.part('mClose'));
       close.onClick(() => popup.close());
       const left = new Button(w.part('arrow_left'));
@@ -84,6 +84,8 @@ export class StoragePopup {
       let maxPage = 0;
       let boxes: Array<{ w: Widget; btn: Button }> = [];
       const arrows = (): void => {
+        left.setVisible(maxPage > 0);
+        right.setVisible(maxPage > 0);
         left.setEnabled(page > 0);
         right.setEnabled(page < maxPage);
       };

@@ -6,7 +6,8 @@
 import { Button } from '../../gui/button';
 import { getText } from '../../gui/i18n';
 import { Popup, popups } from '../../gui/popup';
-import { Widget } from '../../gui/widget';
+import { Widget, localBounds } from '../../gui/widget';
+import { observeViewport, popupPlacement } from '../../gui/viewport';
 import { uiBus } from '../bus';
 import type { UiContext } from '../context';
 import { ClipPlayer } from './clip';
@@ -35,11 +36,20 @@ export async function openJournal(ctx: UiContext, type: 'news' | 'magazine'): Pr
   const stage = document.createElement('div');
   stage.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:1100';
   const center = document.createElement('div');
-  center.style.cssText = `position:absolute;left:50%;top:50%;transform:scale(${popups.scale});transform-origin:0 0`;
+  center.style.cssText = 'position:absolute;transform-origin:0 0';
   center.appendChild(cover.host);
   stage.appendChild(center);
   const host = popups.host ?? ctx.root;
   host.append(dim, stage);
+  const bounds = localBounds(w.node) ?? [-380, -300, 380, 300];
+  const resize = () => {
+    const { x, y, scale } = popupPlacement(bounds, host);
+    center.style.left = `${x}px`;
+    center.style.top = `${y}px`;
+    center.style.transform = `scale(${scale})`;
+  };
+  resize();
+  const stopObserving = observeViewport(host, resize);
 
   const tl = coverTimeline(cover.count);
   let revealed = false;
@@ -47,6 +57,7 @@ export async function openJournal(ctx: UiContext, type: 'news' | 'magazine'): Pr
     // closeNews/goBack: play the paper back from frame 20 to 1, then remove it
     void cover.play(tl.reverseFrom, 0).then(() => {
       cover.destroy();
+      stopObserving();
       dim.remove();
       stage.remove();
     });

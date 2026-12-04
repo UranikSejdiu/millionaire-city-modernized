@@ -5,9 +5,11 @@
 // the missions box (ToolsBar.setToolMissions). Labels (missions_layout `new` / `progress` / `clickme`) slide in next to the icon.
 import { getText } from "../../gui/i18n";
 import { popups } from "../../gui/popup";
+import { missionLayout } from "../../gui/viewport";
 import { Widget } from "../../gui/widget";
 import { STATE_LOCKED, STATE_UNLOCKED, type MissionObject } from "../../game/missions";
 import { uiBus } from "../bus";
+import { RONALD_PORTRAIT } from "../portraits";
 import type { UiContext } from "../context";
 import { MISSION_ICON_URL, missionTitle } from "./logic";
 import type { MissionSystem } from "./system";
@@ -28,7 +30,6 @@ function noWrap(part: { el: HTMLElement }): void {
 
 const ICON_SIZE = 64;
 const ICON_LIST_SIZE = 4;
-const SLOT_Y = 70;
 const LABEL_OFFSET = 15;
 const HEURISTIC_STATE_WEIGHT = 100000000; // MissionObject.as:16
 const STATE_COUNT = 4;
@@ -79,7 +80,7 @@ interface Icon {
 export async function mountIconLayer(ctx: UiContext, sys: MissionSystem, describe: (m: MissionObject) => Promise<void> | void): Promise<void> {
   const layer = document.createElement("div");
   layer.className = "mc-mission-icons";
-  layer.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:4";
+  layer.style.cssText = "position:absolute;left:env(safe-area-inset-left, 0px);top:0;width:0;height:0;pointer-events:none;z-index:4;transform-origin:0 0";
   // The original adds the icons to the HUD at x = 5 of a 760 px stage. Here they stay at x = 5 of the window itself, so on a wider window
   // they hug the left screen edge instead of the centred stage (identical at the 760 px width the parity harness uses).
   ctx.root.appendChild(layer);
@@ -92,10 +93,23 @@ export async function mountIconLayer(ctx: UiContext, sys: MissionSystem, describ
   let showClickMe = false;
   let boss: Icon | undefined;
 
+  let grid = missionLayout(ctx.root.clientWidth, ctx.root.clientHeight, size + 1, ICON_SIZE);
+  const position = (icon: Icon): void => {
+    icon.el.style.top = `${(icon.slot % grid.rows) * ICON_SIZE}px`;
+    icon.el.style.translate = `${Math.floor(icon.slot / grid.rows) * ICON_SIZE}px 0`;
+  };
+  const layout = (): void => {
+    grid = missionLayout(ctx.root.clientWidth, ctx.root.clientHeight, size + 1, ICON_SIZE);
+    layer.style.top = `${grid.top}px`;
+    layer.style.transform = `scale(${grid.scale})`;
+    for (const icon of icons) position(icon);
+  };
+  new ResizeObserver(layout).observe(ctx.root);
+
   const move = (icon: Icon, slot: number): void => {
     icon.slot = slot;
     icon.el.style.transition = "top 0.8s linear, left 0.8s linear, opacity 0.8s linear";
-    icon.el.style.top = `${SLOT_Y + slot * ICON_SIZE}px`;
+    position(icon);
   };
 
   const makeLabel = async (icon: Icon, cls: "new" | "progress" | "clickme", tid: string, holdMs: number, pauseMs = 0): Promise<void> => {
@@ -113,7 +127,7 @@ export async function mountIconLayer(ctx: UiContext, sys: MissionSystem, describ
     icon.label = { el: holder, timers };
     // base.width = caption.width + 30 (MissionsIconLayerDisplay.getLabel)
     requestAnimationFrame(() => {
-      const tw = (box?.firstElementChild as HTMLElement | null)?.getBoundingClientRect().width ?? 0;
+      const tw = (box?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
       const base = w.find("base");
       if (base && tw) base.setWidth(tw + 30);
     });
@@ -166,8 +180,8 @@ export async function mountIconLayer(ctx: UiContext, sys: MissionSystem, describ
     w.root.style.top = `${ICON_SIZE / 2}px`;
     w.root.style.display = "";
     requestAnimationFrame(() => {
-      const w1 = (c1.el.querySelector(".g-text")?.firstElementChild as HTMLElement | null)?.getBoundingClientRect().width ?? 0;
-      const w2 = (c2.el.querySelector(".g-text")?.firstElementChild as HTMLElement | null)?.getBoundingClientRect().width ?? 0;
+      const w1 = (c1.el.querySelector(".g-text")?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
+      const w2 = (c2.el.querySelector(".g-text")?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
       let bw = w1 + 14;
       if (prog) { c2.moveTo(c1.x + w1 + 5, c2.y); bw += w2 + 5; }
       w.find("base")?.setWidth(bw);
@@ -176,12 +190,14 @@ export async function mountIconLayer(ctx: UiContext, sys: MissionSystem, describ
 
   const addIcon = (m: MissionObject | null, slot: number): Icon => {
     const el = document.createElement("div");
-    el.style.cssText = `position:absolute;left:100px;top:${SLOT_Y + slot * ICON_SIZE}px;width:${ICON_SIZE}px;height:${ICON_SIZE}px;opacity:0;cursor:pointer;pointer-events:auto;transition:left .8s linear,opacity .8s linear,top .8s linear`;
+    el.style.cssText = `position:absolute;left:100px;top:0;width:${ICON_SIZE}px;height:${ICON_SIZE}px;opacity:0;cursor:pointer;pointer-events:auto;transition:left .8s linear,opacity .8s linear,top .8s linear`;
     const img = document.createElement("img");
     const bossName = Number(ctx.game.state.profile.raw.bossGenre ?? 0) === 0 ? "ronald" : "cindy"; // Profile.bossName
-    img.src = `${MISSION_ICON_URL}${m ? m.def.eventType : bossName}.png`;
+    const ronald = !m && bossName === "ronald";
+    img.src = ronald ? RONALD_PORTRAIT : `${MISSION_ICON_URL}${m ? m.def.eventType : bossName}.png`;
     img.draggable = false;
     img.style.cssText = `width:${ICON_SIZE}px;height:${ICON_SIZE}px;display:block;transition:transform .1s linear,filter .1s linear`;
+    if (ronald) img.style.cssText += "box-sizing:border-box;object-fit:cover;object-position:top;border:3px solid white;border-radius:50%;background:linear-gradient(#9ae9fa,#1475a7);box-shadow:0 2px 2px #174462";
     el.appendChild(img);
     const icon: Icon = { mission: m, el, img, slot, progress: m ? m.progressAsPercentage() : 0 };
     el.addEventListener("pointerenter", () => {
@@ -206,6 +222,7 @@ export async function mountIconLayer(ctx: UiContext, sys: MissionSystem, describ
         void describe(icon.mission);
       }
     });
+    position(icon);
     layer.appendChild(el);
     icons.push(icon);
     requestAnimationFrame(() => requestAnimationFrame(() => { el.style.left = "5px"; el.style.opacity = "1"; }));
@@ -231,6 +248,7 @@ export async function mountIconLayer(ctx: UiContext, sys: MissionSystem, describ
     const plan = planIcons(all, heur, size);
     const prevSize = size;
     size = plan.size;
+    if (prevSize !== size) layout();
     if (prevSize !== size && boss) move(boss, size);
     for (let i = 0; i < size; i += 1) {
       const m = plan.list[i];

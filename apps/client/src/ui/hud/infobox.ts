@@ -8,7 +8,8 @@ import { getIncomeValue, getIncomeXP } from "@mcity/rules";
 import { convertNumberToString, convertTimeToString, TRUNCATE_THOUSAND } from "../../gui/format";
 import { getText, t } from "../../gui/i18n";
 import { ProgressBar } from "../../gui/progress";
-import { Widget } from "../../gui/widget";
+import { hudLayout, placeArtwork } from "../../gui/viewport";
+import { localBounds, Widget } from "../../gui/widget";
 import { TILE } from "../../game/geometry";
 import type { GameItem } from "../../game/game";
 import { RENT_MODE, STATE_ID } from "../../net/commands";
@@ -54,6 +55,7 @@ export class InfoBox {
   readonly el: HTMLElement;
   private cache = new Map<string, Widget>();
   private current?: { w: Widget; kind: InfoKind; sid: string; side: "left" | "right"; bar?: ProgressBar };
+  private request = 0;
   private shownSince = 0;
   private timer = 0;
 
@@ -66,6 +68,7 @@ export class InfoBox {
       if (this.current?.sid === it.sid) void this.show(it);
     });
     ctx.game.on("item-removed", () => this.hide());
+    window.addEventListener("resize", this.hide);
     this.timer = window.setInterval(() => this.refresh(), 250);
     ctx.game.on("tool", () => this.hide());
   }
@@ -99,24 +102,31 @@ export class InfoBox {
     const sy = this.ctx.city.world.y + item.tileY * TILE * k;
     const iw = item.cols * TILE * k;
     const rightX = sx + iw;
-    const side: "left" | "right" = rightX + 235 > window.innerWidth ? "left" : "right";
+    const side: "left" | "right" = rightX + 235 > this.ctx.root.clientWidth && sx > this.ctx.root.clientWidth - rightX ? "left" : "right";
+    const request = ++this.request;
     const w = await this.widgetFor(kind, side);
+    if (request !== this.request) return;
     this.el.replaceChildren(w.root);
     const bar = w.find("FillBar") ? new ProgressBar(w.part("FillBar"), 0, 1) : undefined;
     this.current = { w, kind, sid: item.sid, side, bar };
     this.fill(item);
     // InfoBox.show :137-141: left box -> x = param2 - param4 (= the item's left edge); the left clip's origin is its tail tip (oracle rival-hover).
     const x = side === "right" ? rightX : sx;
-    this.el.style.transform = `translate(${Math.round(x)}px,${Math.round(sy + (item.rows * TILE * k) / 2)}px)`;
+    const bounds = localBounds(w.node) ?? [0, 0, 235, 100];
+    const { clientWidth, clientHeight } = this.ctx.root;
+    const { statusBottom, toolsTop } = hudLayout(clientWidth, clientHeight, !!this.ctx.game.tutorial);
+    const pos = placeArtwork(bounds, clientWidth, toolsTop - statusBottom, x, sy + item.rows * TILE * k / 2 - statusBottom);
+    this.el.style.transform = `translate(${pos.x}px,${pos.y + statusBottom}px) scale(${pos.scale})`;
     this.el.style.display = "";
     this.shownSince = performance.now();
     this.zoomIn();
   }
 
-  hide(): void {
+  hide = (): void => {
+    this.request++;
     this.current = undefined;
     this.el.style.display = "none";
-  }
+  };
 
   private zoomIn(): void {
     // 0.75 -> 1 in 0.15 steps per frame
@@ -227,6 +237,7 @@ export class InfoBox {
   }
 
   destroy(): void {
+    window.removeEventListener("resize", this.hide);
     window.clearInterval(this.timer);
     this.el.remove();
   }

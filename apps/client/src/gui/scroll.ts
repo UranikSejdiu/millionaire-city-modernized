@@ -66,15 +66,17 @@ export class ScrollList {
         const delta = (o.horizontal ? ev.clientX : ev.clientY) - start;
         const { track, content, view } = this.sizes();
         const len = handleMetrics(0, content, view, track).len;
-        const range = track - len;
+        const rect = this.bar.getBoundingClientRect();
+        const renderedTrack = o.horizontal ? rect.width : rect.height;
+        const range = (1 - len / track) * renderedTrack;
         if (range > 0) this.scrollTo(startPos + (delta / range) * (content - view));
       };
-      const up = () => {
+      const end = () => {
         this.handle.removeEventListener('pointermove', move);
-        this.handle.removeEventListener('pointerup', up);
+        this.handle.removeEventListener('lostpointercapture', end);
       };
       this.handle.addEventListener('pointermove', move);
-      this.handle.addEventListener('pointerup', up);
+      this.handle.addEventListener('lostpointercapture', end);
     });
     this.bar.addEventListener('pointerdown', (e) => {
       if (e.target !== this.bar) return;

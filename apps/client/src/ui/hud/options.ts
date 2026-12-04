@@ -1,9 +1,10 @@
 import { Button, playUiSound } from "../../gui/button";
-import { Widget, localBounds } from "../../gui/widget";
+import { Widget } from "../../gui/widget";
 import { uiBus } from "../bus";
 import type { UiContext } from "../context";
 import { savePlayerSettings, type VolumeChannel } from "./player-settings";
 import { createSaveTransfer } from "./save-transfer";
+import { createUpdates } from "./updates";
 import { getQuality, persistGameConfig, setQualityLocal } from "./settings";
 import "./options.css";
 
@@ -17,7 +18,7 @@ export class OptionsPanel {
   private constructor(private readonly ctx: UiContext) {
     this.el = document.createElement("div");
     this.el.className = "mc-options";
-    this.el.style.cssText = "position:absolute;left:0;top:0;pointer-events:none";
+    this.el.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;z-index:6";
   }
 
   static async create(ctx: UiContext): Promise<OptionsPanel> {
@@ -41,17 +42,19 @@ export class OptionsPanel {
     title.textContent = "Settings";
 
     const audioGroup = document.createElement("fieldset");
+    audioGroup.className = "mc-settings-audio";
     const audioTitle = document.createElement("legend");
     audioTitle.textContent = "Audio";
     audioGroup.append(audioTitle,
       this.volumeSlider("master", "Master volume"),
       this.volumeSlider("music", "Music volume"),
-      this.volumeSlider("effects", "Sound effects volume"));
+      this.volumeSlider("effects", "Effects volume"));
     const music = this.toggle("Music enabled", audio.musicOn, (checked) => audio.setMusicOn(checked));
     const sound = this.toggle("Sound effects enabled", audio.sfxOn, (checked) => audio.setSfxOn(checked));
     audioGroup.append(music, sound);
 
     const displayGroup = document.createElement("fieldset");
+    displayGroup.className = "mc-settings-display";
     const displayTitle = document.createElement("legend");
     displayTitle.textContent = "Display";
     const rate = document.createElement("select");
@@ -86,14 +89,26 @@ export class OptionsPanel {
     actions.append(
       this.action("Zoom in", () => zoomBy(1.25)),
       this.action("Zoom out", () => zoomBy(0.8)),
-      this.action("Full screen", () => {
-        if (document.fullscreenElement) void document.exitFullscreen();
-        else void document.documentElement.requestFullscreen?.();
-      }),
-      this.action("Done", () => dialog.close()),
     );
+    if (!("MillionaireCityFiles" in window) && document.fullscreenEnabled) {
+      actions.append(this.action("Full screen", () => {
+        if (document.fullscreenElement) void document.exitFullscreen();
+        else void document.documentElement.requestFullscreen();
+      }));
+    }
+    const updates = createUpdates(this.ctx);
+    if (updates) {
+      const openUpdates = this.action("Updates", updates.show);
+      updates.dialog.addEventListener("close", () => openUpdates.focus({ preventScroll: true }));
+      this.el.appendChild(updates.dialog);
+      actions.append(openUpdates);
+    }
+    actions.append(this.action("Done", () => dialog.close()));
 
-    dialog.append(title, audioGroup, displayGroup, createSaveTransfer(this.ctx), actions);
+    const content = document.createElement("div");
+    content.className = "mc-settings-content";
+    content.append(audioGroup, displayGroup, createSaveTransfer(this.ctx));
+    dialog.append(title, content, actions);
     this.el.appendChild(dialog);
     const toggle = new Button(w.part("options"));
     toggle.setTip("Settings");
@@ -116,7 +131,7 @@ export class OptionsPanel {
     dialog.addEventListener("keydown", (event) => {
       if (event.key === "Escape") event.stopPropagation();
     });
-    dialog.addEventListener("close", () => gear.focus());
+    dialog.addEventListener("close", () => gear.focus({ preventScroll: true }));
     uiBus.on("openOptions", show);
 
     audio.onConfigChange = () => persistGameConfig(game, audio, playerSettings);
@@ -127,8 +142,6 @@ export class OptionsPanel {
     } catch {
       // Keep the default scene quality.
     }
-    document.addEventListener("fullscreenchange", () => this.layout());
-    this.layout();
   }
 
   private volumeSlider(channel: VolumeChannel, name: string): HTMLLabelElement {
@@ -176,9 +189,9 @@ export class OptionsPanel {
     return button;
   }
 
-  layout(): void {
-    const b = localBounds(this.w.node, false) ?? [578, -193, 790, -160];
-    const x = Math.round((window.innerWidth + 760) / 2 - b[2]);
-    this.el.style.transform = `translate(${x}px,${Math.round(window.innerHeight)}px)`;
+  layout(right: number, bottom: number): void {
+    // Align the gear independently so its touch area stays clear of the demolition tool.
+    const gear = this.w.part("options");
+    this.el.style.transform = `translate(${right - 24 - gear.x}px,${bottom - 19 - gear.y}px)`;
   }
 }

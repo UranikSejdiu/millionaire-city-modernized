@@ -12,7 +12,7 @@ export class MapLayer {
   constructor(private readonly ctx: UiContext) {
     this.el = document.createElement("div");
     this.el.className = "mc-economy-layer";
-    this.el.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:30";
+    this.el.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:3";
     ctx.root.append(this.el);
     const loop = (): void => {
       for (const fn of this.frames) fn();

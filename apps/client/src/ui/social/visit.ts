@@ -112,7 +112,7 @@ export class VisitController {
   private buildBar(): void {
     const hud = getHud();
     hud?.tools.setVisitor(true, this.upgradesLeft, () => void this.exit());
-    hud?.hud.setVisited({ name: this.state?.profile.cityName || this.name, value: this.companyValue, photo: this.photo });
+    hud?.hud.setVisited({ name: this.name || this.state?.profile.cityName || '', value: this.companyValue, photo: this.photo });
     uiBus.emit('visitorChrome', { on: true });
   }
 

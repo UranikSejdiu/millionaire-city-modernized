@@ -4,9 +4,10 @@
  * (Tutorial.activeOkButton -> enable() + playAnim(): AssetManager.NextButtonAnim). The box is not modal (mDrawBackground = false);
  * createBox places it at (width/2 - 30, height/2 + 50) in stage pixels (PopupTutorial.as createBox).
  */
-import { Button } from "../../gui/button";
-import { getText, t } from "../../gui/i18n";
+import { Button, playUiSound } from "../../gui/button";
+import { getText, stripColorTags, t } from "../../gui/i18n";
 import { Widget } from "../../gui/widget";
+import "./popup.css";
 
 const NEXT_DIR = "/gui/Dollars/sprites/com.dchoc.framework.utils.AssetManager_NextButtonAnim/";
 const NEXT_FRAMES = 31;
@@ -17,6 +18,10 @@ export class TutorialPopup {
   readonly el: HTMLElement;
   private widget!: Widget;
   private ok!: Button;
+  private compactTitle = document.createElement("h2");
+  private compactBody = document.createElement("p");
+  private compactStep = document.createElement("span");
+  private compactNext = document.createElement("button");
   private animTimer = 0;
   private anim?: HTMLImageElement;
   private onOk: () => void = () => undefined;
@@ -40,21 +45,28 @@ export class TutorialPopup {
     this.ok = new Button(w.part("OkButton"));
     this.ok.setLabel(getText("TID_BUTTON_NEXT"));
     this.ok.onClick(() => this.onOk());
-    this.el.appendChild(w.root);
-    this.layout();
-    window.addEventListener("resize", () => this.layout());
-  }
-
-  /** PopupTutorial.createBox: mBox.x = width/2 - 30, mBox.y = height/2 + 50 with the box bounds -218..261 x -209..172. */
-  layout(): void {
-    this.widget.root.style.transform = "translate(209px,240px)";
+    const compact = document.createElement("section");
+    compact.className = "mc-tutorial-compact";
+    this.compactNext.type = "button";
+    this.compactNext.addEventListener("click", () => {
+      playUiSound("click");
+      this.onOk();
+    });
+    const footer = document.createElement("div");
+    footer.className = "mc-tutorial-footer";
+    footer.append(this.compactStep, this.compactNext);
+    compact.append(this.compactTitle, this.compactBody, footer);
+    const artwork = document.createElement("div");
+    artwork.className = "mc-tutorial-artwork";
+    artwork.appendChild(w.root);
+    this.el.append(artwork, compact);
   }
 
   get okEnabled(): boolean {
     return this.ok.isEnabled;
   }
   get okRect(): DOMRect {
-    return this.ok.el.getBoundingClientRect();
+    return this.compactNext.getClientRects().length ? this.compactNext.getBoundingClientRect() : this.ok.el.getBoundingClientRect();
   }
   /** Hides the box (between steps / after the end). */
   hide(): void {
@@ -75,19 +87,27 @@ export class TutorialPopup {
       span.style.paddingTop = "20px";
     }
     const stepPart = w.find("Step");
+    const stepText = showStep ? t("TID_TUTORIAL_STEP", [step, 8]) : "";
     if (stepPart) {
       stepPart.setVisible(showStep);
-      if (showStep) stepPart.setText(t("TID_TUTORIAL_STEP", [step, 8]), { fit: true });
+      if (showStep) stepPart.setText(stepText, { fit: true });
     }
-    this.ok.setLabel(buttonText ?? getText("TID_BUTTON_NEXT"));
+    const nextLabel = buttonText ?? getText("TID_BUTTON_NEXT");
+    this.ok.setLabel(nextLabel);
+    this.compactTitle.textContent = stripColorTags(title);
+    this.compactBody.textContent = stripColorTags(body).trim();
+    this.compactBody.scrollTop = 0;
+    this.compactStep.textContent = stepText;
+    this.el.classList.toggle("mc-tutorial-message", !showStep);
+    this.compactNext.textContent = nextLabel;
     this.stopAnim();
     this.el.style.display = "";
     const root = w.root;
     root.style.transformOrigin = "0 0";
     root.animate?.(
       [
-        { transform: "translate(209px,240px) scale(0.2)", opacity: 0.2 },
-        { transform: "translate(209px,240px) scale(1)", opacity: 1 }
+        { transform: "scale(0.2)", opacity: 0.2 },
+        { transform: "scale(1)", opacity: 1 }
       ],
       { duration: 350, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" }
     );
@@ -96,6 +116,8 @@ export class TutorialPopup {
   /** PopupTutorial.enable/disable. */
   setOkEnabled(on: boolean): void {
     this.ok.setEnabled(on);
+    this.compactNext.disabled = !on;
+    this.el.classList.toggle("mc-tutorial-waiting", !on);
   }
 
   /** PopupTutorial.playAnim: the NextButtonAnim plays once over the OK button (Tutorial.activeOkButton). */

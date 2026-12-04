@@ -1,0 +1,147 @@
+.mc-tutorial-artwork {
+  position: absolute;
+  left: 209px;
+  top: 240px;
+}
+
+.mc-tutorial-compact {
+  display: none;
+}
+
+@media (max-width: 784px), (max-height: 619px) {
+  /* The shop and contract picker have their own guidance arrows. */
+  #ui-root:has(> .g-popup) .mc-tutorial-popup {
+    visibility: hidden;
+  }
+
+  /* Expansion purchases are unrelated to the two individual plots in the tutorial. */
+  .mc-tut-lock .mc-expansion-sign,
+  .mc-tutorial-artwork {
+    display: none;
+  }
+
+  .mc-tutorial-compact {
+    position: absolute;
+    top: calc(var(--hud-top, 54px) + 4px);
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-sizing: border-box;
+    width: min(330px, calc(100vw - 24px));
+    max-height: max(122px, calc(100dvh - var(--hud-top, 54px) - var(--hud-bottom, 110px) - 10px));
+    padding: 10px;
+    border: 2px solid #f6fdff;
+    border-radius: 12px;
+    background: linear-gradient(#e6f6fd, #c2e0f3);
+    box-shadow: 0 3px 0 #17608d, 0 8px 18px #142c4266;
+    color: #153f55;
+    font: 14px/1.4 system-ui, sans-serif;
+  }
+
+  .mc-tutorial-compact h2 {
+    margin: 0;
+    color: #164062;
+    font: 20px "Lilita One", system-ui, sans-serif;
+  }
+
+  .mc-tutorial-compact p {
+    min-height: 0;
+    margin: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .mc-tutorial-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-weight: 700;
+  }
+
+  .mc-tutorial-footer button {
+    min-height: 44px;
+    padding: 6px 14px;
+    border: 2px solid #286018;
+    border-radius: 8px;
+    background: linear-gradient(#f3ffd5, #9bd340);
+    color: #173818;
+    font: 16px "Lilita One", system-ui, sans-serif;
+    pointer-events: auto;
+    touch-action: manipulation;
+  }
+
+  .mc-tutorial-footer button:enabled {
+    cursor: pointer;
+  }
+
+  .mc-tut-lock .mc-options {
+    translate: calc(-1 * env(safe-area-inset-right, 0px)) 0;
+  }
+}
+
+@media (orientation: landscape) {
+  .mc-tutorial-compact {
+    width: min(316px, calc(47vw - 12px - env(safe-area-inset-left, 0px)));
+  }
+}
+
+@media (max-height: 420px) {
+  .mc-tutorial-compact {
+    gap: 4px;
+    padding: 6px 8px;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+
+  .mc-tutorial-compact h2 {
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 784px), (max-height: 619px) {
+  /* The welcome and completion screens have no map target to keep clear. */
+  .mc-tutorial-message .mc-tutorial-compact {
+    left: 50vw;
+    transform: translateX(-50%);
+    width: min(450px, calc(100vw - 28px));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 4px 12px;
+  }
+
+  .mc-tutorial-message .mc-tutorial-footer {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+
+  .mc-tutorial-message .mc-tutorial-footer span,
+  .mc-tutorial-footer button:disabled {
+    display: none;
+  }
+
+  .mc-tutorial-waiting .mc-tutorial-compact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .mc-tutorial-waiting .mc-tutorial-footer {
+    grid-area: 1 / 2;
+    font-size: 12px;
+  }
+
+  .mc-tutorial-waiting p {
+    grid-column: 1 / -1;
+  }
+
+  .mc-tutorial-compact p {
+    scrollbar-width: thin;
+    scrollbar-color: #4983a9 transparent;
+  }
+}

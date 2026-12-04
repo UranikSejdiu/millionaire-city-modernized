@@ -4,7 +4,7 @@
   "private": true,
   "description": "Millionaire City desktop app (Tauri 2): system web view + the embedded Rust game server",
   "scripts": {
-    "icons": "tauri icon assets/window-icon.png --output src-tauri/icons",
+    "icons": "tauri icon assets/window-icon.png --output ../../generated/app-icons && node scripts/install-icons.mjs",
     "dev": "tauri dev",
     "build": "tauri build",
     "tauri": "tauri"

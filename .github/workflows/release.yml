@@ -173,7 +173,7 @@ jobs:
           sha256sum *.apk *.exe > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
           cat SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
-      - name: Publish only after GitHub verifies all three files
+      - name: Publish only after GitHub verifies the installers and update manifest
         if: ${{ !inputs.test_only }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -187,10 +187,32 @@ jobs:
             --notes "Download the Windows x64 setup EXE or the Android 10+ universal APK. Install over the existing game to keep your city. Back up first with Settings → City save → Export save.
 
           Thanks to [wman810](https://github.com/wman810/millionaire-city-rebuilt) and [sacca97](https://github.com/sacca97/millionaire-city-rebuilt). Original game by Digital Chocolate."
-          gh release upload "$tag" --repo "$repo" *.apk *.exe SHA256SUMS.txt
           id=$(gh release view "$tag" --repo "$repo" --json databaseId --jq .databaseId)
+          gh api "repos/$repo/releases/$id" --jq '.body' > ../release-notes.txt
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          tag = "v" + os.environ["VERSION"]
+          notes = Path("../release-notes.txt").read_text(encoding="utf-8").strip()
+          assets = []
+          for line in Path("SHA256SUMS.txt").read_text(encoding="utf-8").splitlines():
+              digest, name = line.split(None, 1)
+              assets.append({
+                  "name": name,
+                  "size": Path(name).stat().st_size,
+                  "digest": "sha256:" + digest,
+                  "state": "uploaded",
+                  "browser_download_url": f"https://github.com/{repo}/releases/download/{tag}/{name}",
+              })
+          manifest = {"tag_name": tag, "body": notes, "assets": assets}
+          Path("update.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          PY
+          gh release upload "$tag" --repo "$repo" *.apk *.exe SHA256SUMS.txt update.json
           gh api "repos/$repo/releases/$id" --jq '.assets[] | [.name,.digest] | @tsv' > ../remote.tsv
-          for file in *.apk *.exe SHA256SUMS.txt; do
+          for file in *.apk *.exe SHA256SUMS.txt update.json; do
             hash=$(sha256sum "$file" | cut -d' ' -f1)
             grep -Fx "$file"$'\t'"sha256:$hash" ../remote.tsv
           done

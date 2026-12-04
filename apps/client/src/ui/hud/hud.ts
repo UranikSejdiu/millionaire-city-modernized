@@ -48,7 +48,7 @@ export class HudView {
     this.widget = widget;
     this.el = document.createElement("div");
     this.el.className = "mc-hud";
-    this.el.style.cssText = "position:absolute;left:0;top:0;pointer-events:none";
+    this.el.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;z-index:4";
     this.el.appendChild(widget.root);
   }
 
@@ -97,7 +97,7 @@ export class HudView {
     const nameField = w.part("name_city.name_city");
     const nameHit = hitArea(nameField);
     nameHit.style.cursor = "pointer";
-    nameHit.addEventListener("click", () => uiBus.emit("openCityName"));
+    nameHit.addEventListener("click", () => { if (!this.visited) uiBus.emit("openCityName"); });
     hoverTip(nameHit, getText("TID_HINT_CITY_NAME"));
     hoverTip(hitArea(w.part("name_city.total")), getText("TID_HINT_VALUE"));
 
@@ -129,14 +129,8 @@ export class HudView {
     };
     this.tickFrame = tickFrame;
     this.raf = requestAnimationFrame(loop);
-    this.layout();
   }
   private tickFrame: () => void = () => {};
-
-  /** HudOwner.onResize: hud.x = (stageWidth - hud.width) / 2. */
-  layout(): void {
-    this.el.style.transform = `translate(${Math.round((window.innerWidth - STAGE_W) / 2)}px,0px)`;
-  }
 
   /** DollarsGame.visitUniverse HUD: friend photo + the visited city's name and company value (name_city.photo visible, Hud.setFriend). */
   setVisited(v: { name: string; value: number; photo?: string } | null): void {

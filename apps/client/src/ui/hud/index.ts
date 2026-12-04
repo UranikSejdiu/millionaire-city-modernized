@@ -3,11 +3,12 @@ import "../../gui/fonts";
 import { fontsReady } from "../../gui/fonts";
 import { Graphics } from "pixi.js";
 import { TILE } from "../../game/geometry";
+import { hudLayout } from "../../gui/viewport";
 import type { UiContext } from "../context";
 import { ContextActions } from "./actions";
 import { CursorLayer, PointerTracker } from "./cursor";
 import { FriendsBar } from "./friends";
-import { HudView } from "./hud";
+import { HudView, STAGE_W } from "./hud";
 import { InfoBox } from "./infobox";
 import { OptionsPanel } from "./options";
 import { Toasts } from "./toast";
@@ -47,15 +48,46 @@ export async function mount(ctx: UiContext): Promise<HudController> {
   const toasts = new Toasts(ctx);
   ctx.root.append(friends.el, tools.el, hud.el, options.el, info.el, actions.el, toasts.el, cursor.el);
 
+  let neighborsOpen = false;
+  const neighbors = document.createElement("button");
+  neighbors.type = "button";
+  neighbors.className = "mc-neighbor-toggle";
+  neighbors.textContent = "Neighbors";
+  friends.el.id = "mc-neighbors";
+  neighbors.setAttribute("aria-controls", friends.el.id);
+  ctx.root.append(neighbors);
   const layout = (): void => {
-    hud.layout();
-    friends.layout();
-    const o = friends.toolbarOrigin;
-    tools.el.style.transform = `translate(${o.x}px,${o.y}px)`;
-    options.layout();
+    const { clientWidth: width, clientHeight: height } = ctx.root;
+    if (!width || !height) return;
+    const { compact, hideFriends, base, compactTutorial, friendsScale, friendsWidth, statusScale, statusBottom, toolsScale, span, toolsX, toolsY, toolsTop } =
+      hudLayout(width, height, !!ctx.game.tutorial, neighborsOpen);
+    friends.el.hidden = hideFriends;
+    neighbors.hidden = !compact || compactTutorial;
+    neighbors.setAttribute("aria-expanded", String(!hideFriends));
+    neighbors.style.bottom = `${height - base + 6}px`;
+    hud.el.style.transform = `translateX(${(width - STAGE_W * statusScale) / 2}px) scale(${statusScale})`;
+    const stripWidth = Math.min(friendsWidth, friends.contentWidth);
+    friends.layout(stripWidth);
+    friends.el.style.transform = `translate(${(width - stripWidth * friendsScale) / 2}px,${height}px) scale(${friendsScale})`;
+    tools.layout(span, toolsY / toolsScale, compactTutorial);
+    tools.el.style.transform = `translate(${toolsX}px,${toolsY}px) scale(${toolsScale})`;
+    if (compact) options.layout(width - 8, compactTutorial ? height - 12 : 42);
+    else options.layout(width - toolsX, toolsTop + 14 * toolsScale);
+    ctx.root.style.setProperty("--hud-scale", String(statusScale));
+    ctx.root.style.setProperty("--hud-top", `${statusBottom}px`);
+    ctx.root.style.setProperty("--hud-bottom", `${height - toolsTop}px`);
+    toasts.el.style.top = `${Math.min(statusBottom + 40, height * 0.2)}px`;
+    ctx.city.hudScale = hideFriends ? 0 : friendsScale;
   };
+  neighbors.addEventListener("click", () => {
+    neighborsOpen = !neighborsOpen;
+    layout();
+  });
+  uiBus.on("visitorChrome", ({ on }) => {
+    neighbors.style.visibility = on ? "hidden" : "";
+  });
   layout();
-  window.addEventListener("resize", layout);
+  new ResizeObserver(layout).observe(ctx.root);
 
   // Multifunction tools (UI-only): collector / contract signator / move act on the next map click.
   tools.onMultiChange = (m) => cursor.setMulti(m);

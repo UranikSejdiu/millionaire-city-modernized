@@ -28,9 +28,9 @@ class Rain {
     const tpl = await this.templates;
     if (!this.raining || !tpl.length) return;
     this.el = document.createElement('div');
-    // under the popup dim (z 1000) for the background rain, above everything for the foreground rain
-    this.el.style.cssText = `position:fixed;left:50%;top:50%;width:${STAGE_W}px;height:${STAGE_H}px;margin:${-STAGE_H / 2}px 0 0 ${-STAGE_W / 2}px;pointer-events:none;overflow:visible;z-index:${this.layer === 'bg' ? 999 : 100001};perspective:800px`;
-    document.body.appendChild(this.el);
+    // Keep both layers inside the game stacking context, behind instructions and dialogs.
+    this.el.style.cssText = `position:fixed;left:50%;top:50%;width:${STAGE_W}px;height:${STAGE_H}px;margin:${-STAGE_H / 2}px 0 0 ${-STAGE_W / 2}px;pointer-events:none;overflow:visible;z-index:${this.layer === 'bg' ? 80 : 81};perspective:800px`;
+    (document.getElementById('ui-root') ?? document.body).appendChild(this.el);
     for (let i = 0; i < this.max; i++) this.make(i, tpl);
     this.last = performance.now();
     const tick = (now: number): void => {

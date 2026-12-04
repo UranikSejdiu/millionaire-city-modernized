@@ -3,6 +3,7 @@ import { AudioManager } from "./audio/audio";
 import { installDebugPanel } from "./debug/panel";
 import { Game } from "./game/game";
 import { MAP_COLS, MAP_ROWS, TILE } from "./game/geometry";
+import { FRIENDS_BAR_HEIGHT, hudScaleFor } from "./gui/viewport";
 import { loadDefinitions } from "./model/definitions";
 import { GameConnection } from "./net/protocol";
 import { initUI } from "./ui";
@@ -44,12 +45,26 @@ async function boot(): Promise<void> {
   const game = await Game.boot({ conn, defs, fetchText: Game.fetchRules(), skipTutorial: new URLSearchParams(location.search).has("skipTutorial") });
 
   const city = new CityView(app, lib, defs);
+  city.hudScale = hudScaleFor(app.screen.width, app.screen.height);
   await city.render(game.state);
   // Rival companies' for-sale buildings (StateOnIA) are drawn like any item; their sign is added by ui/extras/rivals.ts.
   for (const c of game.state.companies) if (c !== game.state.mine) for (const it of c.items) void city.addItem(it);
   const hq = game.items().find((i) => i.sku === "HeadQuarter");
-  if (hq) city.centerOnHQ(hq);
+  if (hq && !game.tutorial) city.centerOnHQ(hq);
   else city.cameraStartTutorial();
+  // Preserve the map point at the centre of the playable area through rotation and split view.
+  let previousWidth = app.screen.width;
+  let previousHeight = app.screen.height;
+  app.renderer.on("resize", (width, height) => {
+    const scale = hudScaleFor(width, height);
+    city.world.x += (width - previousWidth) / 2;
+    city.world.y += (height - previousHeight - FRIENDS_BAR_HEIGHT * (scale - hudScaleFor(previousWidth, previousHeight))) / 2;
+    previousWidth = width;
+    previousHeight = height;
+    city.hudScale = scale;
+    if (game.tutorial) city.cameraStartTutorial();
+    else city.clampCamera();
+  });
   city.stateProvider = (sid) => {
     const it = game.item(sid);
     return it ? { stateId: it.stateId, mode: it.mode, time: it.time, incomeMs: it.incomeMs } : undefined;
@@ -117,7 +132,7 @@ async function boot(): Promise<void> {
 
   const root = document.createElement("div");
   root.id = "ui-root";
-  root.style.cssText = "position:fixed;inset:0;pointer-events:none;overflow:hidden";
+  root.style.cssText = "position:fixed;inset:0;pointer-events:none;overflow:clip";
   document.body.appendChild(root);
   await initUI({ game, conn, defs, audio, city, root, playerSettings, setFrameRate: touch });
 

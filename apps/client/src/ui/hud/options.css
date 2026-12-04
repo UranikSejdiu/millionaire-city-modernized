@@ -1,3 +1,34 @@
+.mc-neighbor-toggle {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  pointer-events: auto;
+  width: 108px;
+  height: 38px;
+  border: 2px solid #ebfaff;
+  border-radius: 12px;
+  background: linear-gradient(#62cbee, #1475ad);
+  color: white;
+  font: 16px "Lilita One", sans-serif;
+  text-shadow: 0 2px 2px #064168;
+  box-shadow: 0 3px 0 #155576;
+  touch-action: manipulation;
+}
+.mc-neighbor-toggle::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 7px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: rotate(-45deg);
+}
+.mc-neighbor-toggle[aria-expanded="true"]::after {
+  transform: translateY(-3px) rotate(135deg);
+}
+
 .mc-game-settings {
   box-sizing: border-box;
   width: min(560px, calc(100vw - 24px));
@@ -18,14 +49,16 @@
 }
 
 .mc-game-settings h2 {
-  margin: 0 0 12px;
+  margin: 0;
   color: white;
   font: 27px "Lilita One", system-ui, sans-serif;
   text-shadow: 0 2px 0 #163e65;
 }
 
 .mc-game-settings fieldset {
-  margin: 0 0 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin: 0;
   padding: 10px 14px 12px;
   border: 2px solid #f6fdff;
   border-radius: 12px;
@@ -73,8 +106,34 @@
 }
 
 .mc-settings-actions[hidden],
+.mc-settings-actions button[hidden],
 .mc-save-status:empty {
   display: none;
+}
+
+.mc-update-dialog .mc-settings-content {
+  display: block;
+  min-height: 92px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #e1f3fb;
+}
+
+.mc-update-dialog p {
+  margin: 0 0 8px;
+}
+
+.mc-update-dialog progress {
+  width: 100%;
+  accent-color: #176b9c;
+}
+
+.mc-update-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 42dvh;
+  overflow: auto;
+  padding-top: 8px;
 }
 
 .mc-save-status {
@@ -114,4 +173,108 @@
 .mc-game-settings :focus-visible {
   outline: 3px solid #0c3860;
   outline-offset: 2px;
+}
+
+.mc-game-settings[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  gap: 12px;
+}
+
+.mc-game-settings h2,
+.mc-game-settings > .mc-settings-actions {
+  flex: none;
+}
+
+.mc-settings-content {
+  display: grid;
+  align-items: start;
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 2px 4px;
+}
+
+@media (pointer: coarse), (max-height: 520px) {
+  .mc-options .g-btnhit::before,
+  .mc-friends .g-btnhit::before,
+  .mc-hud .g-btnhit::before {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 58px);
+    height: max(100%, 56px);
+    transform: translate(-50%, -50%);
+    content: "";
+  }
+
+  .mc-options .g-btnhit::before {
+    width: 46px;
+    height: 46px;
+  }
+}
+
+@media (max-height: 620px), (max-width: 600px) {
+  .mc-game-settings[open] {
+    gap: 6px;
+    width: min(624px, calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    max-height: calc(100dvh - 16px);
+    max-width: none;
+    padding: 8px 10px 10px;
+    font-size: 14px;
+  }
+
+  .mc-game-settings h2 {
+    font-size: 21px;
+  }
+
+  .mc-settings-content {
+    gap: 6px 10px;
+  }
+
+  .mc-game-settings fieldset {
+    padding: 4px 8px 6px;
+  }
+
+  .mc-settings-actions button {
+    padding: 4px 6px;
+    font-size: 15px;
+  }
+
+  .mc-settings-control,
+  .mc-settings-volume {
+    min-height: 32px;
+  }
+}
+
+@media (min-width: 490px) and (max-height: 620px) {
+  .mc-settings-content {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mc-settings-audio {
+    grid-row: span 2;
+  }
+}
+
+@media (min-width: 490px) and (max-height: 480px) {
+  .mc-settings-volume {
+    grid-template-columns: minmax(0, 1fr) minmax(68px, 1fr) 5ch;
+    column-gap: 6px;
+    line-height: 1.1;
+    min-height: 36px;
+  }
+
+  .mc-settings-volume input {
+    grid-area: 1 / 2;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .mc-settings-volume output {
+    text-align: right;
+  }
 }

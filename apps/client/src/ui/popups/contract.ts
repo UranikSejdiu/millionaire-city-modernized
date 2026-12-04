@@ -66,10 +66,11 @@ async function makeItem(ctx: UiContext, sid: string, o: ContractOption, index: n
     return;
   }
   let info: Widget | undefined;
-  let pressed = false;
+  hit.style.touchAction = 'manipulation';
   const cx = (b[0] + b[2]) / 2;
   const setScale = (s: number) => (inner.style.transform = `scale(${s})`);
-  hit.addEventListener('pointerenter', async () => {
+  hit.addEventListener('pointerenter', async (event) => {
+    if (event.pointerType === 'touch') return;
     setScale(1.05); // ContractItem.onMouseOver: GTween scale 1 -> 1.05 in 0.05 s
     const right = index % 3 !== 2;
     // InfoBoxContract.as:21-34: clubs use popup_info_box_club_left/right
@@ -90,20 +91,18 @@ async function makeItem(ctx: UiContext, sid: string, o: ContractOption, index: n
   });
   hit.addEventListener('pointerleave', () => {
     setScale(1);
-    pressed = false;
     inner.style.filter = '';
     info?.destroy();
     info = undefined;
   });
   hit.addEventListener('pointerdown', () => {
-    pressed = true;
     inner.style.filter = 'brightness(1.25)'; // ContractItem.onMouseDown ink 50% white
   });
   hit.addEventListener('pointerup', () => {
     inner.style.filter = '';
   });
   hit.addEventListener('click', () => {
-    if (!pressed) return;
+    // A touch pointer leaves before Android dispatches the synthesized click.
     info?.destroy();
     onSign(o);
   });

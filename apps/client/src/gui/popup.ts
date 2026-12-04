@@ -7,8 +7,9 @@
  * Extras vs the original: popup stack with z-order, ESC closes the topmost popup.
  */
 import { Button, playUiSound } from './button';
-import { Widget } from './widget';
+import { Widget, localBounds } from './widget';
 import { installBaseStyles } from './dom';
+import { observeViewport, popupPlacement } from './viewport';
 
 export const TWEEN_IN_MS = 350;
 export const TWEEN_OUT_MS = 200;
@@ -20,9 +21,8 @@ type Handler = () => void;
 
 export class PopupManager {
   host: HTMLElement | undefined;
-  /** Uniform UI scale applied to popup boxes (1 = original pixel size). */
-  scale = 1;
   readonly stack: Popup[] = [];
+  private stopObserving?: () => void;
   private keyHandler = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
     const top = this.stack[this.stack.length - 1];
@@ -37,6 +37,10 @@ export class PopupManager {
     installBaseStyles();
     this.host = host;
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    this.stopObserving?.();
+    this.stopObserving = observeViewport(host, () => {
+      for (const popup of this.stack) popup.layout();
+    });
     window.removeEventListener('keydown', this.keyHandler);
     window.addEventListener('keydown', this.keyHandler);
   }
@@ -66,6 +70,9 @@ export class PopupManager {
   }
   private relayer(): void {
     this.stack.forEach((p, i) => {
+      // Keep only the active dialog visible. Underlying dialogs retain their
+      // measured layout and page selection while a confirmation is open.
+      p.boxEl.style.visibility = p === this.top ? '' : 'hidden';
       p.dim.style.zIndex = String(1000 + i * 2);
       p.boxEl.style.zIndex = String(1001 + i * 2);
     });
@@ -98,7 +105,8 @@ export class Popup {
   private accepted = false;
   private handlers: Record<string, Set<Handler>> = { accept: new Set(), close: new Set() };
   private anim?: Animation;
-  private origin = { x: 0, y: 0 };
+  private from?: { x: number; y: number };
+  private placement = { x: 0, y: 0, scale: 1 };
 
   constructor(readonly widget: Widget, readonly manager: PopupManager = popups) {
     this.dim = document.createElement('div');
@@ -106,7 +114,7 @@ export class Popup {
     this.dim.style.cssText = `position:absolute;inset:0;background:rgba(0,0,0,${DIM_ALPHA});pointer-events:auto;`;
     this.boxEl = document.createElement('div');
     this.boxEl.className = 'g-popup';
-    this.boxEl.style.cssText = 'position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;';
+    this.boxEl.style.cssText = 'position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;transform-origin:0 0';
     this.boxEl.appendChild(widget.root);
     // Text fitting (setTextScaled) measures real layout, so a popup being built must already be in the document: park it in a hidden
     // holder until show() re-parents it to the host.
@@ -136,6 +144,27 @@ export class Popup {
     return this;
   }
 
+  /** Fit the skin to the host while preserving its original origin when there is room. */
+  layout(): void {
+    const host = this.manager.host;
+    if (!host || !host.clientWidth || !host.clientHeight) return;
+    const bounds = localBounds(this.widget.node) ?? [-380, -300, 380, 300];
+    const editing = this.boxEl.matches(":focus-within") && window.matchMedia("(pointer: coarse)").matches;
+    this.placement = popupPlacement(bounds, host, editing);
+    const { x, y, scale } = this.placement;
+    this.boxEl.style.left = `${x}px`;
+    this.boxEl.style.top = `${y}px`;
+    this.boxEl.style.transform = `scale(${scale})`;
+    this.boxEl.style.setProperty('--popup-target', `${44 / scale}px`);
+  }
+
+  private collapsedTransform(): string {
+    if (!this.from) return 'scale(0)';
+    const rect = this.manager.host!.getBoundingClientRect();
+    const { x, y, scale } = this.placement;
+    return `translate(${(this.from.x - rect.left - x) / scale}px,${(this.from.y - rect.top - y) / scale}px) scale(0)`;
+  }
+
   /** Open centred on the host. `from` = where the tween starts (original: the mouse position). */
   show(from?: { x: number; y: number }): this {
     const host = this.manager.host;
@@ -144,20 +173,16 @@ export class Popup {
     this.open = true;
     this.closing = false;
     this.accepted = false;
-    const rect = host.getBoundingClientRect();
-    const cx = rect.width / 2;
-    const cy = rect.height / 2;
-    this.origin = from ? { x: from.x - rect.left - cx, y: from.y - rect.top - cy } : { x: 0, y: 0 };
+    this.from = from;
     if (this.drawBackground) host.appendChild(this.dim);
     host.appendChild(this.boxEl);
     this.manager._push(this);
+    this.layout();
     this.widget.root.style.transformOrigin = '0 0';
-    const s = this.manager.scale;
-    const full = `translate(0px,0px) scale(${s})`;
-    const start = `translate(${this.origin.x}px,${this.origin.y}px) scale(0)`;
+    const full = 'scale(1)';
     this.widget.root.style.transform = full;
     playUiSound('open');
-    this.run([{ transform: start, opacity: TWEEN_MIN_ALPHA }, { transform: full, opacity: 1 }], TWEEN_IN_MS, EASE_BACK_OUT, () => this.onShown());
+    this.run([{ transform: this.collapsedTransform(), opacity: TWEEN_MIN_ALPHA }, { transform: full, opacity: 1 }], TWEEN_IN_MS, this.placement.scale < 1 ? 'ease-out' : EASE_BACK_OUT, () => this.onShown());
     return this;
   }
 
@@ -174,11 +199,8 @@ export class Popup {
     if (!this.open || this.closing) return;
     this.closing = true;
     this.dim.remove(); // original removes the dim immediately
-    const s = this.manager.scale;
-    const full = `translate(0px,0px) scale(${s})`;
-    const end = `translate(${this.origin.x}px,${this.origin.y}px) scale(0)`;
     playUiSound('close');
-    this.run([{ transform: full, opacity: 1 }, { transform: end, opacity: TWEEN_MIN_ALPHA }], TWEEN_OUT_MS, 'linear', () => this.finishClose());
+    this.run([{ transform: 'scale(1)', opacity: 1 }, { transform: this.collapsedTransform(), opacity: TWEEN_MIN_ALPHA }], TWEEN_OUT_MS, 'linear', () => this.finishClose());
   }
 
   private run(frames: Keyframe[], ms: number, easing: string, done: () => void): void {

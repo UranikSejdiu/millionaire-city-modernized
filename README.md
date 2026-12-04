@@ -9,6 +9,9 @@ Current development status, verification results and known gaps: `docs/status.md
 ## Download And Play
 
 Download the Windows x64 installer or the Android 10+ APK from [Releases](https://github.com/UranikSejdiu/millionaire-city-modernized/releases).
+
+In builds with the updater, use **Settings → Updates → Check for updates**. The game downloads and verifies the
+installer before opening it. On Android, installation may require allowing updates from the game in system settings.
 Back up your city in **Settings → City save** before updating. Install over your existing game to keep your profile.
 
 ## Publish Windows and Android together

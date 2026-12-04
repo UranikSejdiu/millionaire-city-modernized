@@ -72,7 +72,7 @@ export class ArrowLayer {
     while (this.arrowEls.length < o.arrows.length) {
       const img = document.createElement("img");
       img.draggable = false;
-      img.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;image-rendering:auto";
+      img.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;transform-origin:0 0;image-rendering:auto;z-index:1";
       this.el.appendChild(img);
       this.arrowEls.push(img);
     }
@@ -80,7 +80,12 @@ export class ArrowLayer {
     o.arrows.forEach((a, i) => {
       const img = this.arrowEls[i];
       if (frameChanged || !img.src) img.src = `${ARROW_DIR}${f + 1}.png`;
-      img.style.transform = `translate(${Math.round(a.x - TIP.x)}px,${Math.round(a.y - TIP.y)}px)`;
+      // Keep the tip on the target. Point up from below for targets near the top edge.
+      const flip = a.y < 30;
+      const scale = Math.min(1, window.innerHeight / 540, flip ? 1 : (a.y - 3) / TIP.y);
+      const x = Math.max(0, Math.min(window.innerWidth - 56 * scale, a.x - TIP.x * scale));
+      const y = a.y - TIP.y * (flip ? -scale : scale);
+      img.style.transform = `translate(${x}px,${y}px) scale(${scale},${flip ? -scale : scale})`;
     });
     while (this.boxEls.length < o.boxes.length) {
       const d = document.createElement("div");

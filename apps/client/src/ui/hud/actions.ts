@@ -40,7 +40,7 @@ export class ContextActions {
   constructor(private readonly ctx: UiContext) {
     this.el = document.createElement("div");
     this.el.className = "mc-actions";
-    this.el.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;display:none;white-space:nowrap;z-index:40";
+    this.el.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;display:none;max-width:calc(100vw - 8px);flex-wrap:wrap;justify-content:center;width:max-content;z-index:40";
     ctx.game.on("selection", (it) => this.onSelect(it));
     ctx.game.on("item-changed", (it) => it.sid === this.sid && this.render());
     ctx.game.on("item-removed", ({ sid }) => sid === this.sid && this.clear());
@@ -88,7 +88,7 @@ export class ContextActions {
         return b;
       }),
     );
-    this.el.style.display = "";
+    this.el.style.display = "flex";
     this.place(item);
   }
 
@@ -122,7 +122,7 @@ export class ContextActions {
     const cx = w.x + (item.tileX + item.cols / 2) * TILE * k;
     const top = w.y + item.tileY * TILE * k;
     const width = this.el.offsetWidth;
-    this.el.style.transform = `translate(${Math.round(Math.max(4, Math.min(window.innerWidth - width - 4, cx - width / 2)))}px,${Math.round(Math.max(4, top - 34))}px)`;
+    this.el.style.transform = `translate(${Math.round(Math.max(4, Math.min(window.innerWidth - width - 4, cx - width / 2)))}px,${Math.round(Math.max(4, Math.min(this.ctx.root.clientHeight - this.el.offsetHeight - 4, top - this.el.offsetHeight - 6)))}px)`;
   }
 
   private follow(): void {

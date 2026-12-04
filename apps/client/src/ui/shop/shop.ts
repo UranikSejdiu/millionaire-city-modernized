@@ -3,6 +3,7 @@
  * (shop.swf shop_box*), page arrows, the featured/new-items side areas and the close button.
  * Buying arms the build tool (BuyBox.placeItem -> toolsBar.setToolBuild) and closes the shop (BuyBox.onClose).
  */
+import { STEP, STEP_CONTENT } from '../../game/tutorial';
 import { Button } from '../../gui/button';
 import { getText } from '../../gui/i18n';
 import { Popup } from '../../gui/popup';
@@ -124,13 +125,31 @@ export class Shop {
       else button.onClick(() => void this.selectTab(index));
       this.tabs.push({ index, button });
     }
+    const tutorial = this.ctx.game.tutorial;
+    if (tutorial?.active) {
+      w.hide('area_new_items');
+      w.hide('area_featured');
+      const step = tutorial.step === STEP.BUILD_DECORATION ? STEP.BUILD_DECORATION : STEP.BUILD_HOUSE;
+      const target = this.data.cards(step === STEP.BUILD_DECORATION ? TYPE_DECORATIONS : TYPE_HOUSES)[0];
+      const guide = document.createElement('div');
+      guide.style.cssText = 'position:absolute;left:-372px;top:-113px;width:146px;box-sizing:border-box;padding:15px 7px;background:#e8f7ff;border:3px solid white;border-radius:12px;text-align:center;color:#123d59;font:22px/1.2 "Lilita One",sans-serif';
+      guide.textContent = getText(STEP_CONTENT[step].title);
+      if (target) {
+        const item = document.createElement('div');
+        item.style.cssText = 'margin-top:12px;padding-top:12px;border-top:2px solid #b1d6ed;color:#146c20';
+        item.textContent = getText(target.item.tid);
+        guide.appendChild(item);
+      }
+      w.root.appendChild(guide);
+      return;
+    }
     // BuyBox constructor: tabs outside the main row live in `area_<sku>` clips (new_items, featured)
     const newArea = w.find('area_new_items');
     if (newArea) {
       const b = new Button(newArea.get('new_items'));
       b.setLabel(getText('TID_SHOP_TAB_NEW_ITEM'));
       const n = this.data.cards(TAB_NEW_ITEMS).length;
-      if (n === 0 || this.ctx.game.tutorial?.active) {
+      if (n === 0) {
         // BuyBox.start: empty new-items tab shows `area_comming_soon` and stays disabled
         b.disable();
         void this.showComingSoon(newArea);
@@ -150,7 +169,7 @@ export class Shop {
       const b = new Button(featArea.get('featured'));
       b.setLabel(getText('TID_SHOP_TAB_FEATURED_ITEM'));
       const n = this.data.cards(TAB_FEATURED).length;
-      if (n === 0 || this.ctx.game.tutorial?.active) {
+      if (n === 0) {
         featArea.hide(); // BuyBox.areasSetAreaEnable(false)
         b.disable();
       } else b.onClick(() => void this.selectTab(TAB_FEATURED));

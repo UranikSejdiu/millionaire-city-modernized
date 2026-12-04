@@ -10,6 +10,7 @@ import { Popup } from '../../gui/popup';
 import { createConfirmPopup } from '../../gui/popups';
 import { Widget } from '../../gui/widget';
 import { uiBus } from '../bus';
+import { neighborPortrait } from '../portraits';
 import type { UiContext } from '../context';
 import { loadRuleXml } from '../rewards/rules-xml';
 import { place } from '../rewards/util';
@@ -19,10 +20,9 @@ import {
 
 const SWF = 'investment';
 const TOOLBAR_HELP_FLAG = 'investmentToolbarHelpShown'; // Profile.as:111
-const NPC_PHOTO = '/mcity/0.501/Datas/Assets/npcs/';
 
 interface Friend { extId: string; name: string; photo: string }
-const FRIENDS: Friend[] = ['Ronald', 'Cindy', 'Sheik'].map((n) => ({ extId: `npc_${n}`, name: n, photo: `${NPC_PHOTO}${n}.png` }));
+const FRIENDS: Friend[] = ['Ronald', 'Cindy', 'Sheik'].map((n) => ({ extId: `npc_${n}`, name: n, photo: neighborPortrait(n) }));
 
 export class InvestUI {
   def!: InvestDefinition;
@@ -110,10 +110,10 @@ export class InvestUI {
         w.setText('Caption', getText('TID_INVEST_TITLE1'), { fit: true });
         const info = await Widget.create(SWF, 'popup_investment_select_friends');
         const days = Math.round(this.def.timeMs / 86_400_000);
-        info.setText('TextInfo_01', t('TID_INVESTMENTS_RESUME', ['$' + this.def.target, days, '$' + this.def.rewardCoins]));
+        info.setText('TextInfo_01', t('TID_INVESTMENTS_RESUME', [fmtCoins(this.def.target), days, fmtCoins(this.def.rewardCoins)]));
         // TextManager.reformatTextField resets the field's format: oracle shows it top-aligned (centred 14 px).
         const tf = info.part('TextInfo_01').el;
-        for (const sp of Array.from(tf.querySelectorAll<HTMLElement>('.g-t'))) { sp.style.fontSize = '14px'; sp.style.letterSpacing = '0'; if (sp.parentElement) sp.parentElement.style.alignItems = 'flex-start'; }
+        for (const sp of Array.from(tf.querySelectorAll<HTMLElement>('.g-t'))) { sp.style.fontSize = '17px'; sp.style.letterSpacing = '0'; if (sp.parentElement) sp.parentElement.style.alignItems = 'flex-start'; }
         const pickBtn = new Button(info.part('SelectButton'));
         pickBtn.setLabel(getText('TID_INVESTMENTS_BUTTON'), { fit: true });
         pickBtn.onClick(() => { tab = 'pick'; page = 0; void render(); });
@@ -131,6 +131,15 @@ export class InvestUI {
       } else if (tab === 'check') {
         w.setText('Caption', getText('TID_INVEST_TITLE2'), { fit: true });
         const rows = sortInvestments(this.list);
+        if (!rows.length) {
+          up.part.hide();
+          down.part.hide();
+          const empty = document.createElement('div');
+          empty.style.cssText = 'position:absolute;left:-172px;top:-42px;width:344px;text-align:center;font:700 21px/1.4 system-ui;color:#123f59';
+          empty.textContent = 'No investments yet. Choose New Investments to get started.';
+          view.appendChild(empty);
+          return;
+        }
         const perPage = 5;
         const maxPage = Math.max(0, Math.ceil(rows.length / perPage) - 1);
         page = Math.min(page, maxPage);
@@ -146,7 +155,7 @@ export class InvestUI {
         sp.setText('TextInfo_01', getText('TID_INVEST_STATS_2'), { fit: true });
         sp.setText('TextInfo_01_01', String(this.rewarded));
         sp.setText('TextInfo_02', getText('TID_INVEST_STATS_3'), { fit: true });
-        sp.setText('TextInfo_02_01', String(successPercentage(this.started, this.rewarded))); // PopupInvest.showStats :258 (no % sign)
+        sp.setText('TextInfo_02_01', String(successPercentage(this.started, this.rewarded)) + '%');
         place(view, sp, 0, 0);
       }
     };

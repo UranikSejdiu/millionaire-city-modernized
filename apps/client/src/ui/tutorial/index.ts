@@ -1,5 +1,4 @@
 /** First-session tutorial (feature-inventory section 1): `game.tutorial` (game/tutorial.ts) is set by Game.boot on a fresh save. */
-import { uiBus } from "../bus";
 import type { UiContext } from "../context";
 import { getHud } from "../hud";
 import { JUST_ENDED_KEY, TutorialController } from "./controller";
@@ -18,9 +17,8 @@ export async function mount(ctx: UiContext): Promise<void> {
       /* ignore */
     }
     if (just) {
-      // Tutorial.onStep11/onStep12: invite-neighbours popup, missions button blinks.
+      // The invitation already appeared before the tutorial reload.
       setTimeout(() => {
-        uiBus.emit("openInvite");
         getHud()?.tools.setBossAlert("newMission");
       }, 1500);
     } else ctx.audio.setMusic("Main_Music");

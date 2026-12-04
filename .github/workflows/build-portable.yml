@@ -69,6 +69,10 @@ jobs:
       - name: Build the desktop app
         run: npm --prefix apps/desktop run build -- --bundles ${{ fromJSON('{"Windows":"nsis","Linux":"deb,appimage,rpm","macOS":"dmg"}')[runner.os] }}
 
+      - name: Test the Windows updater release checks
+        if: runner.os == 'Windows'
+        run: cargo test --locked --release --features tauri/custom-protocol --manifest-path apps/desktop/src-tauri/Cargo.toml update::tests
+
       - name: Verify the Windows installer
         if: runner.os == 'Windows' && inputs.release_version != ''
         env:

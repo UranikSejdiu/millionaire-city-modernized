@@ -7,16 +7,14 @@ import { mountJournal } from './journal';
 import { mountPlane } from './plane';
 import { mountRivals } from './rivals';
 import { mountQuality } from './quality';
-import { mountScale } from './scale';
 import { mountWelcome } from './welcome';
 
-/** Extras: connection errors, gold purchase, journal, welcome-back, quality, UI scaling (feature-inventory 5, 6.2, 12, 13). */
+/** Extras: connection errors, gold purchase, journal, welcome-back and quality (feature-inventory 5, 6.2, 12, 13). */
 export async function mount(ctx: UiContext): Promise<void> {
   mountConnection(ctx);
   mountGold(ctx);
   mountJournal(ctx);
   mountQuality();
-  mountScale(ctx);
   mountCrossPromotion(ctx);
   void mountBubbles(ctx).catch(() => undefined);
   void mountRivals(ctx).catch((e) => console.error('rivals', e));

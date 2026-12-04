@@ -13,6 +13,7 @@ import { getShop } from "../shop";
 import { startNoteRain, stopNoteRain } from "../extras/noterain";
 import { ArrowLayer, type Overlay } from "./arrows";
 import { runIntro, showInviteNeighbors } from "./intro";
+import { popups } from "../../gui/popup";
 import { TutorialPopup } from "./popup";
 
 const NEW_TOOL_REV = 3;
@@ -157,6 +158,7 @@ export class TutorialController {
     const m = this.machine;
     const out: Overlay = { arrows: [], boxes: [] };
     if (!m.active || m.okEnabled || !this.popup) return out;
+    if (popups.isAnyOpen && !getShop()?.shop.isOpen && !document.querySelector("[data-contract-index]")) return out;
     const k = city.world.scale.x;
     const sx = (tx: number): number => city.world.x + tx * TILE * k;
     const sy = (ty: number): number => city.world.y + ty * TILE * k;

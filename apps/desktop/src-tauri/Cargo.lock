@@ -2270,6 +2270,8 @@ name = "millionaire-city"
 version = "0.2.1"
 dependencies = [
  "mcity-server",
+ "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",

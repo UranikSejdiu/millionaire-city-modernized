@@ -1,6 +1,7 @@
 import { renderRoadChunks, vectorRoadsSupported } from "./vectorRoads";
 import { Application, Assets, BlurFilter, Container, Graphics, Rectangle, Sprite, Texture } from "pixi.js";
 import { MAP_COLS, MAP_ROWS, TILE, tileX, tileY } from "../game/geometry";
+import { MAP_BOTTOM_INSET, tutorialCamera } from "../gui/viewport";
 import { TILESET_COLS, computeTileIndices, tilesetIndex } from "../terrain";
 import type { DefinitionTable } from "../model/definitions";
 import type { PlacedItem, WorldState } from "../model/save";
@@ -432,14 +433,14 @@ export class CityView {
     v.update({ stateId: 4, mode: 0, time: 0 }, this.clock); // HEADQUARTER state = plain animated "normal" clip
   }
 
-  /** FriendsBar.getHeight(): the bottom strip not available to the map camera (DollarsGame.getScreenHeight). */
-  bottomInset = 96;
+  /** FriendsBar.getHeight(): the bottom strip scales with the HUD. */
+  hudScale = 1;
 
   /** Map.as:1015-1075 (scroll limits): the map (plus a 4-tile right margin) never scrolls past the stage edges. */
   clampCamera(): void {
     const k = this.world.scale.x;
     const w = this.app.screen.width;
-    const h = this.app.screen.height - this.bottomInset;
+    const h = this.app.screen.height - MAP_BOTTOM_INSET * this.hudScale;
     const mapW = Math.round(MAP_COLS * TILE * k) + Math.round(4 * TILE * k);
     const mapH = Math.round(MAP_ROWS * TILE * k);
     this.world.x = w > mapW ? (w - mapW) >> 1 : Math.min(0, Math.max(w - mapW, this.world.x));
@@ -462,11 +463,12 @@ export class CityView {
     else this.centerOn(MAP_COLS / 2, MAP_ROWS / 2);
   }
 
-  /** Map.cameraStart tutorial branch (:861-867): map centred horizontally (+1 tile), vertically in the area above the friends bar. */
+  /** Map.cameraStart tutorial branch (:861-867), adapted to the playable area on phones. */
   cameraStartTutorial(): void {
-    const k = this.world.scale.x;
-    this.world.x = ((this.app.screen.width - MAP_COLS * TILE * k) >> 1) + TILE * k;
-    this.world.y = (this.app.screen.height - 124 - MAP_ROWS * TILE * k) >> 1; // 124 = measured FriendsBar background height (oracle)
+    const { scale, x, y } = tutorialCamera(this.app.screen.width, this.app.screen.height);
+    this.world.scale.set(scale);
+    this.world.x = x - MAP_COLS * TILE * scale / 2;
+    this.world.y = y - MAP_ROWS * TILE * scale / 2;
     this.clampCamera();
   }
 

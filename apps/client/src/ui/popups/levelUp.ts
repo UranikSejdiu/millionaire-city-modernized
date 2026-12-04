@@ -44,13 +44,16 @@ export async function openLevelUp(ctx: UiContext, level: number): Promise<void> 
   w.setText('title_text', getText('TID_POPUP_LEVEL_TITLE'), { fit: true });
   w.part('level').get('level_text').setText(t('TID_POPUP_LEVEL_TEXT', [String(level)]), { fit: true });
   p.wireClose(new Button(w.part('close_button')));
-  // PopupLevel ctor (:96-105): Share button (TID_BUTTON_SHARE), feed_image (visible once showPopup loads level_N.jpg; the jpgs are
-  // not shipped so the clip's own "Houses Upgraded" art shows, as in the oracle) and feed_text (newsFeeds levelUp text). Share needs
-  // Facebook, so it only closes the popup like PopupLevel.onShare's onClose.
-  const share = new Button(w.part('share_button'));
-  share.setLabel(getText('TID_BUTTON_SHARE'));
-  p.wireClose(share);
-  w.part('background').get('feed_text').get('TextInfo_02').setText(getText('TID_NEWSFEED_REWARD_PRE_POPUP_LEVEL_UP'));
+  w.hide('feed_image');
+  const done = new Button(w.part('share_button'));
+  done.setLabel(getText('TID_BUTTON_OK'));
+  p.wireClose(done);
+  const footer = w.part('background').get('feed_text');
+  if (level === 6) {
+    footer.get('TextInfo_02').setText('Collectibles unlocked. Open the vault on the city toolbar to view your collections.', { fit: true });
+  } else {
+    footer.hide();
+  }
   const left = new Button(w.part('left_arrow'));
   const right = new Button(w.part('right_arrow'));
   left.part.hide();

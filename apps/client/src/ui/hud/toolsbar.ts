@@ -61,13 +61,29 @@ export class ToolsBar {
   private constructor(private readonly ctx: UiContext) {
     this.el = document.createElement("div");
     this.el.className = "mc-toolsbar";
-    this.el.style.cssText = "position:absolute;left:0;top:0;pointer-events:none";
+    this.el.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;z-index:5";
   }
 
   static async create(ctx: UiContext): Promise<ToolsBar> {
     const tb = new ToolsBar(ctx);
     await tb.build();
     return tb;
+  }
+
+  /** Consume the empty middle of the original toolbar before shrinking its controls. */
+  layout(span: number, height: number, compactTutorial: boolean): void {
+    for (const name of ["SpecialButton", "VaultButton", "InvestButton", "SelectButton", "DemolitionButton"]) {
+      this.panel.part(name).el.style.visibility = compactTutorial ? "hidden" : "";
+    }
+    // The expanded move/collect strip shares the left edge with the last mission.
+    this.multiBar.root.style.translate = span < 785 || height < 540 ? "48px 0" : "";
+    const right = compactTutorial ? span / 2 - 623 : span - 775;
+    for (const name of ["SelectButton", "BuyButton", "BuildButton", "RoadButton", "DemolitionButton"]) {
+      this.panel.part(name).el.style.translate = `${right}px 0`;
+    }
+    this.panel.part("GohomeButton").el.style.translate = `${right / 2}px 0`;
+    // The visitor badge was authored 392px above the stage bottom, over the XP bar on short phones.
+    this.panel.part("UpgradeButton").el.style.translate = `0 ${Math.max(0, 482 - height)}px`;
   }
 
   get multiTool(): MultiTool | null {
@@ -138,11 +154,15 @@ export class ToolsBar {
     mk("storage", "", () => uiBus.emit("openStorage"), vault);
     this.collectBtn = mk("collectibles", getText("TID_HINT_MENU_BUTTON_GIFT"), () => uiBus.emit("openCollectibles"), vault);
 
+    this.collectBtn.el.addEventListener("pointerup", (e) => {
+      if (e.pointerType === "touch" && !this.collectBtn?.isEnabled) {
+        game.toast(t("TID_UNLOCK_LEVEL_COLLECTIBLES", [String(COLLECTIBLE_UNLOCK_LEVEL)]));
+      }
+    });
     game.on("tool", (tool) => this.syncTool(tool));
     game.on("profile", () => this.syncLevel());
     this.syncTool(game.tool);
     this.syncLevel();
-    this.layout();
   }
 
   /**
@@ -159,10 +179,10 @@ export class ToolsBar {
       if (!this.homeBtn) {
         this.homeBtn = new Button(this.panel.part("GohomeButton"));
         this.homeBtn.setTip(getText("TID_HINT_MENU_BUTTON_HOME"));
+        this.homeBtn.onClick(() => this.homeHandler?.());
         this.upgradesBtn = new Button(this.panel.part("UpgradeButton"));
         this.upgradesBtn.setTip(getText("TID_HINT_MENU_BUTTON_UPGRADES"));
       }
-      this.homeBtn.onClick(() => this.homeHandler?.());
     }
     this.homeHandler = onHome;
     for (const p of this.panel.partsNamed("GohomeButton")) p.setVisible(on);
@@ -301,12 +321,6 @@ export class ToolsBar {
     }
   }
 
-  /** ToolsBar placement: centred horizontally, bottom aligned with the friends bar (DollarsGame.as:681-682, 1033-1034). */
-  layout(bottomOffset = 0): void {
-    const x = Math.round(window.innerWidth / 2 - 330);
-    const y = Math.round(window.innerHeight - bottomOffset);
-    this.el.style.transform = `translate(${x}px,${y}px)`;
-  }
   /** Public access for the multi bar button parts. */
   part(name: string): Part {
     return this.panel.part(name);

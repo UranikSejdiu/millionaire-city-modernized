@@ -9,6 +9,10 @@ def versionParts = gameVersion.tokenize('.').collect { it.toInteger() }
 def gameVersionCode = versionParts[0] * 1000000 + versionParts[1] * 1000 + versionParts[2] - 999
 def keyFile = providers.environmentVariable('MCITY_ANDROID_KEYSTORE')
 
+dependencies {
+    implementation 'androidx.core:core:1.16.0'
+}
+
 android {
     namespace 'com.millionairecity.rebuilt'
     compileSdk 36

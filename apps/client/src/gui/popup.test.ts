@@ -10,8 +10,11 @@ describe("PopupManager.showPopupFlag (DollarsGame.mShowPopup)", () => {
     const b = fake();
     m._push(a);
     m._push(b);
+    expect(a.boxEl.style.visibility).toBe("hidden");
+    expect(b.boxEl.style.visibility).toBe("");
     expect(m.showPopupFlag).toBe(true);
     m._remove(b);
+    expect(a.boxEl.style.visibility).toBe("");
     expect(m.showPopupFlag).toBe(true);
     m._remove(a);
     expect(m.showPopupFlag).toBe(false);

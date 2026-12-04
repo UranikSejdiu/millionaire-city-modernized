@@ -89,7 +89,7 @@ export async function createCard(card: ShopCard, h: CardHandlers): Promise<CardV
   hit.className = 'g-n g-hit';
   hit.style.cssText = `left:${hb[0]}px;top:${hb[1]}px;width:${hb[2] - hb[0]}px;height:${hb[3] - hb[1]}px`;
   holder.el.appendChild(hit);
-  const tip = attachTooltip(hit, infoText(card));
+  const tip = attachTooltip(hit, infoText(card), undefined, true);
   const kind = card.kind;
 
   if (kind === 'unlocked' || kind === 'offer' || kind === 'bundle') {

@@ -68,6 +68,13 @@ export async function openDescriptionPopup(ctx: UiContext, obj: MissionObject, h
   const done = w.part("Done");
   if (kind === "name") {
     const input = nameInput(w, ctx.game.state.profile.cityName);
+    input.addEventListener("focus", () => p.layout());
+    input.addEventListener("blur", () => requestAnimationFrame(() => p.layout()));
+    input.enterKeyHint = "done";
+    input.setAttribute("aria-label", "City name");
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) input.blur();
+    });
     const ok = new Button(done);
     ok.disable();
     input.addEventListener("input", () => {

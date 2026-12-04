@@ -5,8 +5,9 @@
 // (Server.as:697, CollectibleManager.addCollectibleToPendingList); the next rent collection leaves the house in mode
 // COLLECTIBLE (14) and clicking it keeps the gift (COLLECTIBLE_AUTO_STORAGE_FEATURE) or, at 99 units, offers sell.
 // Friend features (send/ask, pending list) are Facebook-only and omitted (ask/gift buttons hidden).
+import './collectibles.css';
 import { Button } from '../../gui/button';
-import { coins as fmtCoins } from '../../gui/format';
+import { coins as fmtCoins, convertNumberToString } from '../../gui/format';
 import { getText, t } from '../../gui/i18n';
 import { Popup } from '../../gui/popup';
 import { createConfirmPopup } from '../../gui/popups';
@@ -16,7 +17,7 @@ import type { UiContext } from '../context';
 import { setItemIcon } from '../shop/icons';
 import { probe } from '../shop/measure';
 import {
-  buildStore, GroupState, parseSetReward, type CollectibleDef, type CollectibleStore, type GroupDef,
+  buildStore, GroupState, MAX_UNITS, parseSetReward, type CollectibleDef, type CollectibleStore, type GroupDef,
 } from './collectibles-logic';
 import { parseFlags } from '../../game/missions';
 import { flyRewardPlane } from '../extras/plane';
@@ -28,12 +29,19 @@ const YINIT = -112.05;
 const YOFFSET = 179.95;
 const XINIT = -289.3;
 const VIEW_W = 598.95;
+const GROUPS_PER_PAGE = 2;
 
 const tid = (s: string) => getText(s);
+const COLLECTIBLES_HELP = [
+  'Collect rent and commerce income for a chance to find collectibles. You can also tap an item in the album to buy it with Gold Bars.',
+  'Open the vault on the city toolbar and choose Collectibles to see your House Collections and Commerce Collections.',
+  'You can keep up to 99 of each item. You need one of each item in a set to complete its collection.',
+  'Claim a completed House Collection for a city reward. Trade in a completed Commerce Collection for cash and experience.',
+];
 
 export class CollectiblesUI {
   store!: CollectibleStore;
-  private album?: { popup: Popup; refresh(): void; setTab(commerce: boolean): void };
+  private album?: { popup: Popup; refresh(): void; setTab(commerce: boolean, groupSku?: string): void };
   private overlay: HTMLElement;
   private icons = new Map<string, HTMLElement>();
 
@@ -210,7 +218,7 @@ export class CollectiblesUI {
       const rdef = this.store.rewards.get(rewardSku);
       w.setText('gift_collectiontxt', rdef ? tid(rdef.tid) : '', { fit: true });
       const el = document.createElement('div');
-      el.style.cssText = 'position:absolute;left:0;bottom:0;pointer-events:none;transition:opacity .4s';
+      el.style.cssText = 'position:absolute;left:0;bottom:0;transform-origin:0 100%;transform:scale(var(--hud-scale,1));pointer-events:none;transition:opacity .4s';
       // button_gifts is authored with y < 0 (above the tools bar): anchor its bottom edge to the lower-left corner.
       w.root.style.transform = 'translate(-20px,-12px)';
       const holder = document.createElement('div');
@@ -234,7 +242,7 @@ export class CollectiblesUI {
     w.setText('Caption', tid(keepOk ? 'TID_POPUP_COLLECTIBLES_NEW_GIFT_TITLE' : 'TID_POPUP_COLLECTIBLES_OLD_GIFT_TITLE'), { fit: true });
     w.setText(
       'TextInfo_02',
-      keepOk ? tid('TID_POPUP_COLLECTIBLES_NEW_GIFT_BODY') : t('TID_COLLECTIBLES_FIND_NOKEEP', ['99']),
+      keepOk ? tid('TID_POPUP_COLLECTIBLES_NEW_GIFT_BODY') : `You already have ${MAX_UNITS} of this item. Sell the extra collectible for cash, or come back later.`,
       { fit: true },
     );
     const keep = new Button(w.part('keep'));
@@ -246,7 +254,10 @@ export class CollectiblesUI {
       w.hide('sell');
       keep.onClick(() => { this.keep(sid, sku); p.close(); });
     } else {
-      w.hide('keep');
+      keep.moveTo(-53, keep.part.y);
+      sell.moveTo(53, sell.part.y);
+      keep.setLabel('Later');
+      p.wireClose(keep);
       sell.onClick(() => void this.confirmSell(sid, sku, () => p.close()));
     }
     const icon = await Widget.create(SWF, `coll_${sku}`).catch(() => undefined);
@@ -271,7 +282,7 @@ export class CollectiblesUI {
     ok.onClick(() => {
       const { game } = this.ctx;
       game.applyGain({ coins: price });
-        game.sendCommand(game.commands.collectible('SELL', { sid, sku, gained: { exp: 0, coins: price, cash: 0 } }));
+      game.sendCommand(game.commands.collectible('SELL', { sid, sku, gained: { exp: 0, coins: price, cash: 0 } }));
       this.store.pending.delete(sid);
       game.collectibleGotten(sid);
       p.close();
@@ -286,18 +297,17 @@ export class CollectiblesUI {
     const w = await Widget.create('houses_info', 'popup_found_gift');
     const p = new Popup(w);
     const price = def.priceCash;
-    w.setText('Caption', tid('TID_COLLECTIBLES_GET_TITLE'), { fit: true });
-    w.setText('TextInfo', t('TID_COLLECTIBLES_GET_BODY', [String(price)]), { fit: true });
-    w.hide('FCButton'); // Facebook credits are off
-    // PopupCollectibleBuyAsk.as:78-92: Ask (friends request, Facebook: offline it opens the neighbor invite) + Buy; the photo clip keeps
-    // its own art because the feed jpg is not shipped (oracle shows the "Houses Upgraded" star).
-    const ask = new Button(w.part('AcceptButton'));
-    ask.setLabel(tid('TID_POPUP_COLLECTIBLES_ASK_ITEM_BUTTON'));
-    ask.onClick(() => { p.close(); uiBus.emit('openInvite'); });
-    const buy = new Button(w.part('CancelButton'));
+    const name = tid(def.tid);
+    w.setText('Caption', name, { fit: true });
+    w.setText('TextInfo', `Buy ${name} for {0xF07514}${price}{/} Gold ${price === 1 ? 'Bar' : 'Bars'}?`, { fit: true });
+    w.hide('FCButton');
+    w.hide('CancelButton');
+    const buy = new Button(w.part('AcceptButton'));
+    buy.moveTo(0, buy.part.y);
     buy.setLabel(tid('TID_POPUP_COLLECTIBLES_BUY_ITEM_BUTTON'));
     p.wireClose(new Button(w.part('mClose')));
-    await this.fillFeedPhoto(w);
+    const art = await Widget.create(SWF, def.sku).catch(() => undefined);
+    if (art) this.fillPhoto(w, art);
     buy.onClick(() => {
       const { game } = this.ctx;
       if (game.profile.cash < price) {
@@ -306,7 +316,7 @@ export class CollectiblesUI {
         return;
       }
       game.applyGain({ cash: -price });
-        game.sendCommand(game.commands.collectible('BUY', { sid: '-1', sku: def.sku, gained: { exp: 0, coins: 0, cash: -price } }));
+      game.sendCommand(game.commands.collectible('BUY', { sid: '-1', sku: def.sku, gained: { exp: 0, coins: 0, cash: -price } }));
       const { completedGroup } = this.store.keep(def.sku);
       this.album?.refresh();
       p.close();
@@ -315,18 +325,13 @@ export class CollectiblesUI {
     p.show();
   }
 
-  /** The original loads a feed jpg into `photo`; it is not shipped, and the fallback seen in the oracle is the "Houses Upgraded" star clip. */
-  private async fillFeedPhoto(w: Widget): Promise<void> {
+  private fillPhoto(w: Widget, art: Widget): void {
     const photo = w.find('photo');
-    if (!photo) return;
-    const art = await Widget.create('hud', 'popup_next_level');
-    const fi = art.part('feed_image');
-    const clone = fi.el.cloneNode(true) as HTMLElement;
-    const pb = photo.bounds() ?? [0, 0, 0, 0];
-    const fb = fi.bounds() ?? [0, 0, 0, 0];
-    clone.style.transform = `translate(${pb[0] - fb[0]}px,${pb[1] - fb[1]}px)`;
-    clone.style.display = '';
-    photo.el.replaceChildren(clone);
+    const bounds = art.self.bounds();
+    if (!photo || !bounds) return;
+    const scale = Math.min(82 / Math.max(1, bounds[2] - bounds[0]), 82 / Math.max(1, bounds[3] - bounds[1]));
+    photo.el.replaceChildren(art.root);
+    art.root.style.transform = `translate(${44 - (bounds[0] + bounds[2]) * scale / 2}px,${44 - (bounds[1] + bounds[3]) * scale / 2}px) scale(${scale})`;
   }
 
   private async noGold(missing: number): Promise<void> {
@@ -350,10 +355,10 @@ export class CollectiblesUI {
     w.setText('Caption', t('TID_POPUP_COLLECTIBLES_COLLECTION_COMPLETED_TITLE', [name]), { fit: true });
     w.setText('TextInfo_02', t('TID_POPUP_COLLECTIBLES_COLLECTION_COMPLETED_BODY', [name]), { fit: true });
     const claim = new Button(w.part('share'));
-    claim.setLabel(tid('TID_POPUP_COLLECTIBLES_COLLECTION_COMPLETED_BUTTON'));
+    claim.setLabel('View Collection');
     const skip = new Button(w.part('skip'));
     skip.onClick(() => p.close());
-    claim.onClick(() => { p.close(); void this.openAlbum(g.commerce); });
+    claim.onClick(() => { p.close(); void this.openAlbum(g.commerce, g.sku); });
     await this.putRewardImage(w, g, 'instance', -40);
     p.show();
   }
@@ -419,26 +424,44 @@ export class CollectiblesUI {
     const p = new Popup(w);
     const rd = this.store.rewards.get(g.reward);
     w.setText('Caption', tid('TID_POPUP_COLLECTIBLES_REWARD_CLAIMED_TITLE'), { fit: true });
-    w.setText('TextInfo', t('TID_POPUP_COLLECTIBLES_REWARD_CLAIMED_BODY', [rd ? tid(rd.tid) : '']), { fit: true });
-    w.setText('TextInfo_02', tid('TID_NEWSFEED_REWARD_PRE_POPUP_ALL_UPGRADES_DONE'), { fit: true });
-    await this.fillFeedPhoto(w);
-    const share = new Button(w.part('AcceptButton')).setLabel(tid('TID_POPUP_COLLECTIBLES_REWARD_CLAIMED_BUTTON'));
-    share.onClick(() => p.close());
+    const rewardName = rd ? tid(rd.tid) : '';
+    const reward = g.rewardType === 'set' ? parseSetReward(rd?.value) : null;
+    const message = reward
+      ? `${tid(g.tid)} traded in. You earned ${fmtCoins(reward.coins)} and ${convertNumberToString(reward.exp)} XP.`
+      : `${tid(g.tid)} complete. You claimed ${rewardName || 'your collection reward'}.`;
+    w.setText('TextInfo', message, { fit: true, rich: false });
+    w.hide('TextInfo_02');
+    if (g.rewardType === 'item') {
+      const photo = w.find('photo');
+      if (photo) await setItemIcon(photo, g.reward);
+    } else {
+      const art = await Widget.create(SWF, g.reward).catch(() => undefined);
+      if (art) {
+        if (reward) {
+          art.find('experience')?.setText(t('TID_COLLECTIBLES_REWARD_EXP', [convertNumberToString(reward.exp)]), { fit: true });
+          art.find('Cash')?.setText(t('TID_COLLECTIBLES_REWARD_CASH', [convertNumberToString(reward.coins)]), { fit: true });
+        }
+        this.fillPhoto(w, art);
+      }
+    }
+    const done = new Button(w.part('AcceptButton')).setLabel(tid('TID_BUTTON_OK'));
+    p.wireClose(done);
     p.wireClose(new Button(w.part('CancelButton')));
     p.show();
   }
 
   // ---- album (PopupCollectables) -------------------------------------------------------------------------------------------
 
-  async openAlbum(commerceTab?: boolean): Promise<void> {
+  async openAlbum(commerceTab?: boolean, groupSku?: string): Promise<void> {
     if (this.album && this.album.popup.open) {
-      if (commerceTab !== undefined) this.album.setTab(commerceTab);
+      if (commerceTab !== undefined) this.album.setTab(commerceTab, groupSku);
       return;
     }
     const w = await Widget.create(SWF, 'popup_background_collectables');
+    w.root.classList.add('mc-collectibles-album');
     const p = new Popup(w);
     let commerce = commerceTab ?? false; // Config.COMMERCES: tab 0 = Vault (commerce groups), 1 = Collections (houses)
-    let page = 0;
+    let page = this.collectionPage(commerce, groupSku);
     w.setText('Caption', tid('TID_COLLECTIBLES_SHOP_TITLE'), { fit: true });
     w.hide('counter_fbc'); // FACEBOOK_CREDITS_AS_CURRENCY is off
     const close = new Button(w.part('mClose'));
@@ -471,41 +494,58 @@ export class CollectiblesUI {
     const viewport = document.createElement('div');
     viewport.style.cssText = `position:absolute;left:${XINIT}px;top:${YINIT}px;width:${VIEW_W}px;height:${YOFFSET * 2}px;overflow:hidden;pointer-events:auto`;
     const strip = document.createElement('div');
-    strip.style.cssText = 'position:absolute;left:0;top:0;transition:transform .25s linear';
+    strip.style.cssText = 'position:absolute;inset:0';
     viewport.appendChild(strip);
     w.root.appendChild(viewport);
 
+    let renderVersion = 0;
     const refresh = async () => {
+      const version = ++renderVersion;
       const groups = this.store.tab(commerce);
+      const maxPage = Math.max(0, Math.ceil(groups.length / GROUPS_PER_PAGE) - 1);
+      page = Math.min(page, maxPage);
+      const first = page * GROUPS_PER_PAGE;
+      const cards = await Promise.all(groups.slice(first, first + GROUPS_PER_PAGE).map((group) => this.groupBox(group)));
+      if (version !== renderVersion || p.closing) {
+        cards.forEach((card) => card.destroy());
+        return;
+      }
+
       strip.replaceChildren();
+      cards.forEach((card, index) => place(strip, card, 0, index * YOFFSET));
       empty.setText(tid(commerce ? 'TID_COLLECTIBLE_EMPTY_VAULT' : 'TID_COLLECTIBLE_EMPTY_COLLECTIONS'), { fit: true });
       empty.setVisible(groups.length === 0);
-      // The vault tab lists commerce groups; "bg" frame 2 shows the vault tab selected (PopupCollectables.getGroups).
-      for (let i = 0; i < groups.length; i++) {
-        const gw = await this.groupBox(groups[i], i);
-        place(strip, gw, 0, i * YOFFSET);
-      }
-      vaultTab.setTabSelected(commerce); // TabButton.select/unselect (PopupCollectables :357, :646)
+      vaultTab.setTabSelected(commerce);
       collTab.setTabSelected(!commerce);
-      const maxPage = Math.max(0, Math.ceil(groups.length / 2) - 1);
-      page = Math.min(page, maxPage);
-      strip.style.transform = `translateY(${-page * 2 * YOFFSET}px)`;
-      if (page > 0) up.enable(); else up.disable();
-      if (page < maxPage) down.enable(); else down.disable();
+      up.setEnabled(page > 0);
+      down.setEnabled(page < maxPage);
     };
     up.onClick(() => { page = Math.max(0, page - 1); void refresh(); });
     down.onClick(() => { page += 1; void refresh(); });
-    const setTab = (c: boolean) => { commerce = c; page = 0; void refresh(); };
+    const setTab = (c: boolean, sku?: string) => {
+      commerce = c;
+      page = this.collectionPage(c, sku);
+      void refresh();
+    };
     vaultTab.onClick(() => setTab(true));
     collTab.onClick(() => setTab(false));
     this.album = { popup: p, refresh: () => void refresh(), setTab };
     await refresh();
-    p.on('close', () => { if (this.album?.popup === p) this.album = undefined; });
+    p.on('close', () => {
+      renderVersion += 1;
+      if (this.album?.popup === p) this.album = undefined;
+    });
     p.show();
   }
 
+  private collectionPage(commerce: boolean, sku?: string): number {
+    if (!sku) return 0;
+    const index = this.store.tab(commerce).findIndex((group) => group.sku === sku);
+    return Math.floor(Math.max(0, index) / GROUPS_PER_PAGE);
+  }
+
   /** ItemGroupCollectible */
-  private async groupBox(g: GroupDef, _index: number): Promise<Widget> {
+  private async groupBox(g: GroupDef): Promise<Widget> {
     const w = await Widget.create(SWF, 'collectableItemGroup');
     probe().appendChild(w.root); // text fitting measures real layout: attach before setting texts
     w.setText('Title', tid(g.tid), { fit: true });
@@ -535,39 +575,22 @@ export class CollectiblesUI {
       const num = item.part('gift_number');
       if (count > 0) num.setText(`x${count < 10 ? '0' : ''}${count}`, { fit: true });
       else num.hide();
-      const get = new Button(item.part('BuyButton'));
-      get.setLabel(tid('TID_BUTTON_GET'));
-      if (state === GroupState.LOCKED || !this.store.canKeep(def.sku)) get.disable();
-      else get.onClick(() => void this.buyPopup(def));
-      // ItemCollectibleUnit.start :76-81: Gift (TID_BUTTON_GIFT) is enabled when more than one unit is owned. It opens
-      // PopupSendCollectible (Facebook friends); offline the only reachable friend list is the neighbor invite.
-      const gift2 = new Button(item.part('askButton'));
-      gift2.setLabel(tid('TID_BUTTON_GIFT'));
-      if (this.store.canGiveAway(def.sku)) gift2.onClick(() => void this.sendGiftPopup());
-      else gift2.disable();
+      item.hide('BuyButton');
+      item.hide('askButton');
+      const acquire = document.createElement('button');
+      acquire.className = 'mc-collectible-get';
+      acquire.type = 'button';
+      const name = tid(def.tid);
+      acquire.setAttribute('aria-label', `${tid('TID_BUTTON_GET')} ${name}`);
+      acquire.disabled = state === GroupState.LOCKED || !this.store.canKeep(def.sku);
+      const label = document.createElement('span');
+      label.textContent = tid('TID_BUTTON_GET');
+      acquire.appendChild(label);
+      acquire.addEventListener('click', () => void this.buyPopup(def));
+      item.root.appendChild(acquire);
     }
     this.fillReward(w, g, state);
     return w;
-  }
-
-  /**
-   * PopupSendCollectible (:103-125): investment.swf popup_investment_background with title TID_POPUP_COLLECTIBLES_SEND_GIFT_BUTTON,
-   * search box, tabs Millionaire friends / Recommended / All friends. Friends come from Facebook; offline the list stays empty (oracle compare4 c-gift).
-   */
-  private async sendGiftPopup(): Promise<void> {
-    const w = await Widget.create('investment', 'popup_investment_background');
-    const p = new Popup(w);
-    p.wireClose(new Button(w.part('mClose')));
-    w.hide('HelpButton');
-    w.find('search.SearchText')?.setText('', { rich: false }); // PopupSendCollectible :121 SearchText = ""
-    w.setText('Caption', tid('TID_POPUP_COLLECTIBLES_SEND_GIFT_BUTTON'), { fit: true });
-    const tabs = [['NewButton', 'TID_GIFTS_TAB_MC'], ['StatisticsButton', 'TID_GIFTS_TAB_RECOMMENDED'], ['CheckButton', 'TID_GIFTS_TAB_ALL']] as const;
-    const btns = tabs.map(([n, k]) => { const b = new Button(w.part(n)); b.setLabel(tid(k), { fit: true }); return b; });
-    btns[0].setSelected(true);
-    btns.forEach((b, i) => b.onClick(() => btns.forEach((o, j) => o.setSelected(i === j))));
-    new Button(w.part('mArrowUp')).disable();
-    new Button(w.part('mArrowDown')).disable();
-    p.show();
   }
 
   /** ItemCollectibleReward.load/start */
@@ -591,8 +614,8 @@ export class CollectiblesUI {
       void Widget.create(SWF, g.reward).then((img) => {
         if (g.rewardType === 'set') {
           const v = parseSetReward(rd?.value);
-          img.find('experience')?.setText(t('TID_COLLECTIBLES_REWARD_EXP', [String(v.exp)]), { fit: true });
-          img.find('Cash')?.setText(t('TID_COLLECTIBLES_REWARD_CASH', [String(v.coins)]), { fit: true });
+          img.find('experience')?.setText(t('TID_COLLECTIBLES_REWARD_EXP', [convertNumberToString(v.exp)]), { fit: true });
+          img.find('Cash')?.setText(t('TID_COLLECTIBLES_REWARD_CASH', [convertNumberToString(v.coins)]), { fit: true });
         }
         if (dim) img.root.style.opacity = '0.5';
         const at = mark ?? rw.part('mTitle');
@@ -650,7 +673,7 @@ export class CollectiblesUI {
     const p = new Popup(w);
     const text = await Widget.create(SWF, 'help_text').catch(() => undefined);
     if (text) w.root.appendChild(text.root);
-    const MAX = 4;
+    const MAX = COLLECTIBLES_HELP.length;
     let page = 0;
     w.setText('Caption', tid('TID_INVEST_HELP_TITLE'), { fit: true });
     const back = new Button(w.part('BackButton')).setLabel(tid('TID_BUTTON_BACK'));
@@ -658,7 +681,7 @@ export class CollectiblesUI {
     p.wireClose(new Button(w.part('mClose')));
     const update = () => {
       w.setText('Step', t('TID_TUTORIAL_STEP', [String(page + 1), String(MAX)]), { fit: true });
-      text?.setText('TextInfo_01', tid(`TID_COLLECTIBLES_HELP${1 + page}`), { fit: true });
+      text?.setText('TextInfo_01', COLLECTIBLES_HELP[page], { fit: true });
       if (page === 0) back.disable(); else back.enable();
       if (page === MAX - 1) next.disable(); else next.enable();
     };

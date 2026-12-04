@@ -17,6 +17,15 @@ const SHEET = `
 .g-t{display:block;width:100%}
 .g-text.g-wrap .g-t{white-space:pre-wrap;word-break:normal;overflow-wrap:normal}
 .g-state{position:absolute;left:0;top:0}
+@media (pointer: coarse), (max-height: 520px) {
+  .g-popup [data-cls="shop"] :is([data-name="Houses"],[data-name="Commerces"],[data-name="Decorations"],[data-name="Wonders"],[data-name="new_items"],[data-name="featured"],[data-name="fan"],[data-name="unlock_FC"]) > .g-btnhit::after {
+    content:"";position:absolute;inset:-35% 0;
+  }
+  .g-popup :is([data-name="mClose"],[data-name="close_button"],[data-name="button_close"],[data-name="skipButton"],[data-name="skip"],[data-name^="mArrow"]) > .g-btnhit::after {
+    content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:max(100%,var(--popup-target));height:max(100%,var(--popup-target));
+  }
+}
 `;
 let sheetInstalled = false;
 export function installBaseStyles(doc: Document = document): void {
@@ -56,7 +65,7 @@ export function styleText(box: HTMLElement, span: HTMLElement, t: TextSymbol, si
   if (t.multiline || t.wordWrap) box.classList.add('g-wrap');
 }
 
-function leafTexture(node: GuiNode, acc: Matrix): MaskSource | undefined {
+export function leafTexture(node: GuiNode, acc: Matrix): MaskSource | undefined {
   if (node.texture) return { url: node.texture.path, tex: node.texture, matrix: acc };
   const kids = node.children.filter((c) => c.kind !== 'unknown');
   if (kids.length === 1) return leafTexture(kids[0], mulMatrix(acc, kids[0].matrix));

@@ -100,6 +100,11 @@ export async function mount(ctx: UiContext): Promise<MissionSystem> {
     }
   };
   uiBus.on("openMissions", () => void open());
+  uiBus.on("openCityName", () => {
+    const naming = sys.manager.getMissions().find((m) => m.def.eventType === "nameCity" && m.state === STATE_UNLOCKED);
+    if (naming) void describe(naming);
+    else void open();
+  });
   void mountIconLayer(ctx, sys, describe);
 
   return sys;

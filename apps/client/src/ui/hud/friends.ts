@@ -1,11 +1,13 @@
 /**
  * Friends bar skeleton, port of friends/FriendsBar.as on hud.swf `friends_bar` + `hud_friend_box*`.
  * Shows "yourself" + neighbors ranked by company value (position_1..3 badges, level, company value, name) and the
- * "Add neighbors" slot. Offline: neighbors = get_neighbor_list entries + the NPCs of NPCDefinitions.xml
+ * neighbor help button. Offline: neighbors = get_neighbor_list entries + the NPCs of NPCDefinitions.xml
  * (FriendsManager.npcsLoad: advisors only for the player's boss genre). Clicking a box emits uiBus 'visit'.
  */
-import { convertNumberRanking } from "../../gui/format";
+import { neighborPortrait } from "../portraits";
 import { getText } from "../../gui/i18n";
+import { convertNumberRanking } from "../../gui/format";
+import { HUD_WIDTH } from "../../gui/viewport";
 import { Button } from "../../gui/button";
 import { Widget, type Part } from "../../gui/widget";
 import { levelOf, RULES_ROOT } from "../../game/rules";
@@ -27,9 +29,7 @@ export interface Neighbor {
 /** NPCDefinitions.xml names that are advisors (Ronald = boss genre 0, Cindy = genre 1; RulesFacade.npcsIsMyAdvisor). */
 const ADVISORS = ["Ronald", "Cindy"];
 const NPC_USER_ID: Record<string, string> = { Ronald: "100", Cindy: "100", Sheik: "101" };
-const NPC_PHOTO = "/mcity/0.501/Datas/Assets/npcs/";
 const BOX_W = 74;
-const FRIENDS_PER_PAGE = 8; // FriendsBar.as:25
 const VISIBLE_W = 619;
 
 /**
@@ -52,7 +52,7 @@ export function parseNpcs(xml: string, bossGenre: number): Neighbor[] {
       name,
       exp: Number(d.getAttribute("xp") ?? 0),
       companyValue: Number(d.getAttribute("companyValue") ?? 0),
-      photo: NPC_PHOTO + (d.getAttribute("url") ?? `${name}.png`),
+      photo: neighborPortrait(name, d.getAttribute("url") ?? undefined),
       npc: true,
     });
   }
@@ -79,6 +79,7 @@ export class FriendsBar {
   private bar!: Widget;
   private strip!: HTMLElement;
   private offset = 0;
+  private visibleSlots = Math.floor(VISIBLE_W / BOX_W);
   private slots = 0;
   private neighbors: Neighbor[] = [];
   private arrows: { l?: Button; r?: Button } = {};
@@ -86,7 +87,7 @@ export class FriendsBar {
   private constructor(private readonly ctx: UiContext) {
     this.el = document.createElement("div");
     this.el.className = "mc-friends";
-    this.el.style.cssText = "position:absolute;left:0;top:0;pointer-events:none";
+    this.el.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;z-index:4";
   }
 
   static async create(ctx: UiContext): Promise<FriendsBar> {
@@ -107,7 +108,7 @@ export class FriendsBar {
     this.strip.style.cssText = `position:absolute;left:${cont.x}px;top:${cont.y}px;width:${VISIBLE_W}px;height:120px;overflow:hidden;pointer-events:none`;
     w.root.appendChild(this.strip);
     const invite = w.part("InviteRandom");
-    invite.find("Invite")?.setText(getText("TID_BUTTON_TEXT_ADDNEIGHBORS"), { rich: false });
+    invite.find("Invite")?.setText("Neighbors", { rich: false });
     const ih = hitArea(invite);
     ih.style.cursor = "pointer";
     ih.addEventListener("click", () => uiBus.emit("openInvite"));
@@ -123,8 +124,23 @@ export class FriendsBar {
     return b;
   }
 
+  get contentWidth(): number {
+    return HUD_WIDTH - VISIBLE_W + BOX_W * this.slots + 10;
+  }
+
+  /** Keep full-size cards and both page arrows within the available strip. */
+  layout(width: number): void {
+    const available = VISIBLE_W - (HUD_WIDTH - width);
+    this.visibleSlots = Math.max(1, Math.floor(available / BOX_W));
+    this.strip.style.width = `${this.visibleSlots * BOX_W}px`;
+    const background = this.bar.root.firstElementChild as HTMLElement;
+    background.style.scale = `${width / HUD_WIDTH} 1`;
+    this.bar.part("mArrowRight01").el.style.translate = `${width - HUD_WIDTH}px 0`;
+    this.scroll(0);
+  }
+
   private scroll(dir: number): void {
-    const max = Math.max(0, this.slotCount() - Math.floor(VISIBLE_W / BOX_W));
+    const max = Math.max(0, this.slotCount() - this.visibleSlots);
     this.offset = Math.max(0, Math.min(max, this.offset + dir));
     this.strip.firstElementChild && ((this.strip.firstElementChild as HTMLElement).style.transform = `translateX(${-this.offset * BOX_W}px)`);
     this.arrows.l?.setEnabled(this.offset > 0);
@@ -175,27 +191,16 @@ export class FriendsBar {
     if (this.rendering) return;
     this.rendering = true;
     try {
-      // FriendsBar.buildNeighborsContent :136-170: FRIENDS_PER_PAGE (8) minus the neighbor count of "Add neighbors" slots first, then the
-      // neighbors sorted ascending by company value (rank = count - index), so the best company sits at the right end.
+      // Offline cities have a fixed roster. Show the actual neighbors without empty invite slots.
       const asc = rankNeighbors([this.selfEntry(), ...this.neighbors]);
-      const empties = Math.max(0, FRIENDS_PER_PAGE - asc.length);
       const row = document.createElement("div");
       row.style.cssText = "position:absolute;left:0;top:0;transition:transform .2s";
       const widgets = await Promise.all(asc.map((n, i) => this.box(n, asc.length - i)));
-      const adds = await Promise.all(Array.from({ length: empties }, async () => {
-        const add = await Widget.create("hud", "hud_friend_box_add_friend");
-        probe().appendChild(add.root); // text fitting measures real layout
-        add.setText("Name", getText("TID_BUTTON_TEXT_ADDNEIGHBORS"));
-        const ah = hitArea(add.self);
-        ah.style.cursor = "pointer";
-        ah.addEventListener("click", () => uiBus.emit("openInvite"));
-        return add;
-      }));
-      [...adds, ...widgets].forEach((bw, i) => {
+      widgets.forEach((bw, i) => {
         bw.root.style.transform = `translate(${i * BOX_W}px,0)`;
         row.appendChild(bw.root);
       });
-      this.slots = empties + asc.length;
+      this.slots = asc.length;
       this.strip.replaceChildren(row);
       this.scroll(0);
     } finally {
@@ -222,13 +227,6 @@ export class FriendsBar {
     return w;
   }
 
-  /** FriendsBar placement: centred, bottom edge on the window bottom (DollarsGame.as:681). */
-  layout(): void {
-    this.el.style.transform = `translate(${Math.round((window.innerWidth - 785) / 2)}px,${window.innerHeight}px)`;
-  }
-  get toolbarOrigin(): { x: number; y: number } {
-    return { x: Math.round((window.innerWidth - 785) / 2) + 10, y: window.innerHeight };
-  }
   part(name: string): Part {
     return this.bar.part(name);
   }

@@ -16,7 +16,7 @@ export function onMapFrame(fn: (r: WorldRect) => void): () => void {
 export function mapHolder(ctx: UiContext): HTMLElement {
   if (holder) return holder;
   const layer = document.createElement('div');
-  layer.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:5';
+  layer.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2';
   holder = document.createElement('div');
   holder.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0';
   layer.appendChild(holder);

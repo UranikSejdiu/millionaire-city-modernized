@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+mod update;
+
 /// The Electron build named its user-data folder after the package (`millionaire-city-app`) and kept the save in
 /// `<config dir>/millionaire-city-app/data/mcity.sqlite`; the same path is used here so existing saves keep working.
 /// config dir = ~/.config (Linux), ~/Library/Application Support (macOS), %APPDATA% (Windows).
@@ -109,19 +112,41 @@ fn main() {
         .setup(|app| {
             let handle = app.handle().clone();
             let data_dir = user_data_dir(&handle)?;
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let game_port = std::sync::Arc::new(std::sync::atomic::AtomicU16::new(0));
+            let navigation_port = game_port.clone();
+            #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+            let updater = std::sync::Arc::new(update::Updater::new(data_dir.join("updates")));
+            #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+            let navigation_app = handle.clone();
+            let window_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Millionaire City")
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(960.0, 600.0)
                 .center()
-                .on_navigation(|url| matches!(url.scheme(), "tauri" | "about" | "blob" | "data") || url.host_str() == Some("127.0.0.1") || url.host_str() == Some("tauri.localhost"))
-                .build()?;
+                .on_navigation(move |url| {
+                    let port = navigation_port.load(std::sync::atomic::Ordering::Acquire);
+                    let is_game = url.scheme() == "http"
+                        && url.host_str() == Some("127.0.0.1")
+                        && port != 0 && url.port() == Some(port);
+                    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+                    if is_game {
+                        if let Some(action) = url.path().strip_prefix("/__mcity_native_update/") {
+                            updater.dispatch(&navigation_app, action);
+                            return false;
+                        }
+                    }
+                    is_game || matches!(url.scheme(), "tauri" | "about" | "blob" | "data") || url.host_str() == Some("tauri.localhost")
+                });
+            #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+            let window_builder = window_builder.initialization_script(update::Updater::initialization_script());
+            let window = window_builder.build()?;
             // no menu bar on Windows/Linux (the macOS default menu stays: it carries Cmd+Q and the copy/paste shortcuts)
             #[cfg(not(target_os = "macos"))]
             let _ = window.remove_menu();
             // the server starts while the splash page shows
             std::thread::spawn(move || match start_server(&handle, &data_dir) {
                 Ok((port, stop)) => {
+                    game_port.store(port, std::sync::atomic::Ordering::Release);
                     *handle.state::<ServerStop>().0.lock().unwrap() = Some(stop);
                     log_line(&data_dir, &format!("server on 127.0.0.1:{port}, save {}", data_dir.join("data").join("mcity.sqlite").display()));
                     let url: Url = format!("http://127.0.0.1:{port}/").parse().expect("valid url");

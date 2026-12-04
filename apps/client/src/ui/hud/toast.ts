@@ -17,7 +17,7 @@ export class Toasts {
   constructor(ctx: UiContext) {
     this.el = document.createElement("div");
     this.el.className = "mc-toasts";
-    this.el.style.cssText = "position:absolute;left:0;right:0;top:110px;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;z-index:60";
+    this.el.style.cssText = "position:absolute;left:8px;right:8px;top:110px;max-height:calc(80% - var(--hud-bottom, 0px));display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;z-index:60";
     ctx.game.on("toast", (e) => this.push(e));
     // Level-up: the full popup is the popups area's job; the HUD only forwards the event.
     ctx.game.on("levelUp", (e) => uiBus.emit("levelUp", e));
@@ -27,7 +27,7 @@ export class Toasts {
     const c = COLORS[e.kind];
     const d = document.createElement("div");
     d.textContent = e.text;
-    d.style.cssText = `padding:5px 12px;border-radius:10px;border:3px solid ${c.border};background:${c.bg};color:${c.fg};${fontCss(fontSpecFor("HelveticaRounded LT Std Bd"), 14)};transition:opacity .5s,transform .5s;opacity:0;transform:translateY(-8px)`;
+    d.style.cssText = `box-sizing:border-box;max-width:min(100%,480px);overflow-wrap:anywhere;text-align:center;padding:5px 12px;border-radius:10px;border:3px solid ${c.border};background:${c.bg};color:${c.fg};${fontCss(fontSpecFor("HelveticaRounded LT Std Bd"), 14)};transition:opacity .5s,transform .5s;opacity:0;transform:translateY(-8px)`;
     this.el.appendChild(d);
     requestAnimationFrame(() => {
       d.style.opacity = "1";
@@ -37,6 +37,6 @@ export class Toasts {
       d.style.opacity = "0";
       window.setTimeout(() => d.remove(), 500);
     }, ms);
-    while (this.el.childElementCount > 4) this.el.firstElementChild?.remove();
+    while (this.el.childElementCount > 1 && (this.el.childElementCount > 4 || this.el.scrollHeight > this.el.clientHeight)) this.el.firstElementChild?.remove();
   }
 }
