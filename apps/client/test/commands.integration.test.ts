@@ -153,4 +153,17 @@ describe("command layer against the real server", () => {
     w = await world();
     expect(Number(w.profile.raw.DCCoins)).toBe(profile.DCCoins);
   });
+
+  it("keeps volume and frame rate settings across a server restart", async () => {
+    const path = tmpDb();
+    const { conn, world } = await boot(path);
+    const { gc, queue } = session(conn, await world());
+    const settings = { masterVolume: "41", musicVolume: "58", effectsVolume: "73", frameRate: "30" };
+    queue.sendCommand(gc.profile("gameConfig", settings));
+    await queue.drain();
+    await apps.pop()?.stop();
+
+    const reloaded = await boot(path);
+    expect((await reloaded.conn.query("get_game_config"))?._dat).toMatchObject(settings);
+  });
 });

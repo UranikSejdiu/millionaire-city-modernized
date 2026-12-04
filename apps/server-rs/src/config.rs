@@ -24,6 +24,8 @@ pub struct ServerConfig {
     pub client_dist_path: PathBuf,
     /// Embedded in the desktop app: no HTTPS listener, no Facebook shim and no private Flash client copy (the web client needs none of them).
     pub embedded: bool,
+    /// Private cookie issued by the Android host to its WebView.
+    pub app_cookie: Option<String>,
 }
 
 static WORKSPACE_ROOT_OVERRIDE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -90,6 +92,7 @@ pub fn get_server_config() -> ServerConfig {
             .map(PathBuf::from)
             .unwrap_or_else(|_| workspace_root.join("apps").join("client").join("dist")),
         embedded: false,
+        app_cookie: None,
         archive_root,
         asset_root,
         workspace_root,

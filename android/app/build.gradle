@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application' version '9.2.1'
+}
+
+def versionFile = rootProject.file('../apps/desktop/src-tauri/tauri.conf.json')
+def gameVersion = new groovy.json.JsonSlurper().parse(versionFile).version
+def versionParts = gameVersion.tokenize('.').collect { it.toInteger() }
+// Continue the version-code formula used by the previous Android releases.
+def gameVersionCode = versionParts[0] * 1000000 + versionParts[1] * 1000 + versionParts[2] - 999
+def keyFile = providers.environmentVariable('MCITY_ANDROID_KEYSTORE')
+
+android {
+    namespace 'com.millionairecity.rebuilt'
+    compileSdk 36
+    ndkVersion '27.1.12297006'
+
+    defaultConfig {
+        applicationId 'com.millionairecity.rebuilt'
+        minSdk 29
+        targetSdk 36
+        versionCode gameVersionCode
+        versionName gameVersion
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+
+    signingConfigs {
+        if (keyFile.isPresent()) {
+            distribution {
+                storeFile file(keyFile.get())
+                storePassword providers.environmentVariable('MCITY_ANDROID_STORE_PASSWORD').get()
+                keyAlias providers.environmentVariable('MCITY_ANDROID_KEY_ALIAS').get()
+                keyPassword providers.environmentVariable('MCITY_ANDROID_KEY_PASSWORD').get()
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.preview'
+            versionNameSuffix '-preview'
+        }
+        release {
+            if (keyFile.isPresent()) signingConfig signingConfigs.distribution
+        }
+    }
+
+    sourceSets.main.assets.srcDir('build/game-assets')
+    sourceSets.main.jniLibs.srcDir('build/game-libs')
+    androidResources { noCompress += 'zip' }
+}
+
+tasks.named('preBuild').configure {
+    doFirst {
+        ['game-assets/game.zip', 'game-libs/arm64-v8a/libmcity_android.so',
+         'game-libs/x86_64/libmcity_android.so'].each { path ->
+            if (!layout.buildDirectory.file(path).get().asFile.isFile()) {
+                throw new GradleException("Missing ${path}. Run the Android staging script before building.")
+            }
+        }
+    }
+}

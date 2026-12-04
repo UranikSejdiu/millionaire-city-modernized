@@ -1,6 +1,7 @@
 /** Persisted client toggles (Dollars.updateGameConfig: sound/music/quality as "1"/"0" via update_profile action gameConfig). */
 import type { AudioManager } from "../../audio/audio";
 import type { Game } from "../../game/game";
+import type { PlayerSettings } from "./player-settings";
 
 export type Quality = "high" | "low";
 type Listener = (q: Quality) => void;
@@ -24,6 +25,12 @@ export function gameConfigPayload(audio: Pick<AudioManager, "musicOn" | "sfxOn">
 }
 
 /** UserDataFacade.updateProfile("gameConfig", {...}) through the queue. */
-export function persistGameConfig(game: Game, audio: Pick<AudioManager, "musicOn" | "sfxOn">): void {
-  game.queue.sendCommand(game.commands.profile("gameConfig", gameConfigPayload(audio, quality)));
+export function persistGameConfig(game: Game, audio: Pick<AudioManager, "musicOn" | "sfxOn">, settings: PlayerSettings): void {
+  game.queue.sendCommand(game.commands.profile("gameConfig", {
+    ...gameConfigPayload(audio, quality),
+    masterVolume: String(settings.master),
+    musicVolume: String(settings.music),
+    effectsVolume: String(settings.effects),
+    frameRate: String(settings.frameRate)
+  }));
 }

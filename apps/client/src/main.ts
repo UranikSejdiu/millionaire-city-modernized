@@ -6,7 +6,7 @@ import { MAP_COLS, MAP_ROWS, TILE } from "./game/geometry";
 import { loadDefinitions } from "./model/definitions";
 import { GameConnection } from "./net/protocol";
 import { initUI } from "./ui";
-import { readPlayerSettings } from "./ui/hud/player-settings";
+import { applySavedPlayerSettings, readPlayerSettings } from "./ui/hud/player-settings";
 import { CityView } from "./view/city";
 import { SpriteLibrary } from "./view/sprites";
 import { TrafficView } from "./view/traffic";
@@ -38,6 +38,9 @@ async function boot(): Promise<void> {
   const conn = new GameConnection({ fetchFn: (input, init) => fetch(input, { ...init, keepalive: true }) });
   await conn.login();
   const [defs, lib, config] = await Promise.all([loadDefinitions(), SpriteLibrary.load(), conn.query("get_game_config")]);
+  const gameConfig = (config?._dat ?? {}) as Record<string, string>;
+  applySavedPlayerSettings(playerSettings, gameConfig);
+  app.ticker.maxFPS = playerSettings.frameRate;
   const game = await Game.boot({ conn, defs, fetchText: Game.fetchRules(), skipTutorial: new URLSearchParams(location.search).has("skipTutorial") });
 
   const city = new CityView(app, lib, defs);
@@ -62,7 +65,7 @@ async function boot(): Promise<void> {
 
   const audio = new AudioManager();
   audio.setVolume(playerSettings.master * playerSettings.music / 10000, playerSettings.master * playerSettings.effects / 10000);
-  audio.applyConfig((config?._dat ?? {}) as Record<string, string>);
+  audio.applyConfig(gameConfig);
   // DollarsGame.as:1640: once per session, when the world is shown (owner role): TASK_LOAD_SUCCESS {sig} (Server.java:466 resets load_fails).
   game.sendCommand(game.commands.loadSuccess());
 

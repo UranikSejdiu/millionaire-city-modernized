@@ -41,3 +41,12 @@ export function savePlayerSettings(settings: PlayerSettings): void {
     // The controls remain usable while the game is open.
   }
 }
+
+export function applySavedPlayerSettings(settings: PlayerSettings, config: Record<string, string>): void {
+  settings.master = volume(Number(config.masterVolume), settings.master);
+  settings.music = volume(Number(config.musicVolume), settings.music);
+  settings.effects = volume(Number(config.effectsVolume), settings.effects);
+  if (config.frameRate === "30" || config.frameRate === "60") {
+    settings.frameRate = config.frameRate === "30" ? 30 : 60;
+  }
+}

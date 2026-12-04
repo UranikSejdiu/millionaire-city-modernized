@@ -2,31 +2,20 @@ name: Build Desktop Apps
 
 on:
   workflow_dispatch:
+    inputs:
+      windows_only:
+        description: Build only the Windows installer
+        type: boolean
+        default: false
 
 jobs:
   build:
-    name: Build ${{ matrix.label }}
-    runs-on: ${{ matrix.os }}
+    name: Build ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - label: Windows x64
-            os: windows-latest
-            bundles: nsis
-            artifact_name: millionaire-city-windows-x64
-          - label: Linux x64
-            os: ubuntu-22.04
-            bundles: deb,appimage,rpm
-            artifact_name: millionaire-city-linux-x64
-          - label: macOS Apple Silicon
-            os: macos-latest
-            bundles: dmg
-            artifact_name: millionaire-city-macos-arm64
-          - label: macOS Intel x64
-            os: macos-15-intel
-            bundles: dmg
-            artifact_name: millionaire-city-macos-x64
+        runner: ${{ fromJSON(inputs.windows_only && '["windows-latest"]' || '["windows-latest","ubuntu-22.04","macos-latest","macos-15-intel"]') }}
 
     steps:
       - name: Check out repository
@@ -57,7 +46,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             apps/desktop/src-tauri/target
-          key: cargo-tauri-${{ matrix.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock', 'apps/server-rs/Cargo.lock') }}
+          key: cargo-tauri-${{ matrix.runner }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock', 'apps/server-rs/Cargo.lock') }}
 
       - name: Install dependencies
         run: |
@@ -67,12 +56,12 @@ jobs:
       # beforeBuildCommand (apps/desktop/scripts/prepare.mjs) builds the web client; cargo builds the Tauri shell with the game server embedded.
       # Build on the runner's own OS and CPU: no cross-compiling.
       - name: Build the desktop app
-        run: npm --prefix apps/desktop run build -- --bundles ${{ matrix.bundles }}
+        run: npm --prefix apps/desktop run build -- --bundles ${{ fromJSON('{"Windows":"nsis","Linux":"deb,appimage,rpm","macOS":"dmg"}')[runner.os] }}
 
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}
+          name: millionaire-city-${{ fromJSON('{"windows-latest":"windows-x64","ubuntu-22.04":"linux-x64","macos-latest":"macos-arm64","macos-15-intel":"macos-x64"}')[matrix.runner] }}
           path: |
             apps/desktop/src-tauri/target/release/bundle/deb/*.deb
             apps/desktop/src-tauri/target/release/bundle/rpm/*.rpm

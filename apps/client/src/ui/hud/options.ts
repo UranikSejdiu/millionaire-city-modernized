@@ -61,13 +61,14 @@ export class OptionsPanel {
       playerSettings.frameRate = rate.value === "30" ? 30 : 60;
       setFrameRate(playerSettings.frameRate);
       savePlayerSettings(playerSettings);
+      persistGameConfig(game, audio, playerSettings);
     });
     const rateLabel = document.createElement("label");
     rateLabel.className = "mc-settings-control";
     rateLabel.append("Frame rate", rate);
     const effects = this.toggle("City animations and effects", getQuality() === "high", (checked) => {
       setQualityLocal(checked ? "high" : "low");
-      persistGameConfig(game, audio);
+      persistGameConfig(game, audio, playerSettings);
     });
     displayGroup.append(displayTitle, rateLabel, effects);
 
@@ -117,7 +118,7 @@ export class OptionsPanel {
     dialog.addEventListener("close", () => gear.focus());
     uiBus.on("openOptions", show);
 
-    audio.onConfigChange = () => persistGameConfig(game, audio);
+    audio.onConfigChange = () => persistGameConfig(game, audio, playerSettings);
     try {
       const cfg = ((await this.ctx.conn.query("get_game_config"))?._dat ?? {}) as Record<string, string>;
       setQualityLocal(cfg.quality === "0" ? "low" : "high");
@@ -130,7 +131,7 @@ export class OptionsPanel {
   }
 
   private volumeSlider(channel: VolumeChannel, name: string): HTMLLabelElement {
-    const { audio, playerSettings } = this.ctx;
+    const { audio, game, playerSettings } = this.ctx;
     const label = document.createElement("label");
     label.className = "mc-settings-volume";
     const value = document.createElement("output");
@@ -147,6 +148,7 @@ export class OptionsPanel {
       audio.setVolume(playerSettings.master * playerSettings.music / 10000, playerSettings.master * playerSettings.effects / 10000);
       savePlayerSettings(playerSettings);
     });
+    slider.addEventListener("change", () => persistGameConfig(game, audio, playerSettings));
     label.append(name, value, slider);
     return label;
   }

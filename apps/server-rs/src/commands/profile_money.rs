@@ -196,6 +196,16 @@ fn apply_game_config_profile_mutation(svc: &CommandService, user_id: i64, payloa
             set_str(&mut config, key, s.to_string());
         }
     }
+    for key in ["masterVolume", "musicVolume", "effectsVolume"] {
+        if let Some(value) = payload.get(key).and_then(Value::as_str).and_then(|s| s.parse::<u8>().ok()) {
+            if value <= 100 {
+                set_str(&mut config, key, value.to_string());
+            }
+        }
+    }
+    if let Some(rate @ ("30" | "60")) = payload.get("frameRate").and_then(Value::as_str) {
+        set_str(&mut config, "frameRate", rate.to_string());
+    }
     svc.repository.set_document(user_id, tags::GAME_CONFIG, &config)
 }
 

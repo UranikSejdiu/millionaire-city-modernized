@@ -52,6 +52,17 @@ fn error_page(status: StatusCode, message: &str) -> Resp {
 
 async fn entry(State(state): State<Arc<AppState>>, request: Request) -> Resp {
     let (parts, body) = request.into_parts();
+    if let Some(token) = &state.config.app_cookie {
+        let expected_host = format!("127.0.0.1:{}", state.config.http_port);
+        let host = parts.headers.get(header::HOST).and_then(|value| value.to_str().ok());
+        let cookie = parts.headers.get(header::COOKIE).and_then(|value| value.to_str().ok());
+        let authorized = cookie.is_some_and(|value| value.split(';').any(|part| {
+            part.trim().strip_prefix("mcity_app=") == Some(token.as_str())
+        }));
+        if host != Some(expected_host.as_str()) || !authorized {
+            return text(StatusCode::FORBIDDEN, "text/plain", "Forbidden");
+        }
+    }
     let path = parts.uri.path().to_string();
     let original_url = parts.uri.path_and_query().map(|p| p.as_str().to_string()).unwrap_or_else(|| path.clone());
     let query = parse_query(parts.uri.query().unwrap_or(""));

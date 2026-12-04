@@ -88,4 +88,9 @@ apps/desktop/src-tauri/gen/
 # Rust server build output
 apps/server-rs/target*/
 !apps/server-rs/tests/fixtures/*.sqlite
+android/.gradle/
+android/local.properties
+android/app/build/
+android/native/target/
+android/.signing/
 __pycache__/
