@@ -2,13 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, type UserConfig } from "vite";
 
 const server = process.env.MCITY_SERVER ?? "http://127.0.0.1:31803";
 const here = fileURLToPath(new URL(".", import.meta.url));
-// MCITY_OPT=1: use the optimised asset tree built by tools/optimize_assets.py (public-opt) instead of public.
-// MCITY_NO_PUBLIC=1: skip copying assets (fast code-only builds).
-const publicDir = process.env.MCITY_NO_PUBLIC ? false : path.join(here, process.env.MCITY_OPT ? "public-opt" : "public");
 
 /** Optimised art keeps its original `X.png` URLs for gui/ground; answer them from `X.webp` when the PNG is absent. */
 function webpFallback(dir: string | false): Plugin {
@@ -57,9 +54,7 @@ function precompress(): Plugin {
   };
 }
 
-export default defineConfig({
-  publicDir,
-  plugins: [webpFallback(publicDir), precompress()],
+const baseConfig = {
   resolve: {
     alias: [
       { find: "@mcity/rules", replacement: fileURLToPath(new URL("../../packages/rules/src/index.ts", import.meta.url)) },
@@ -85,4 +80,14 @@ export default defineConfig({
       "/mcity": server
     }
   }
+} satisfies UserConfig;
+
+export default defineConfig(({ mode }) => {
+  const optimized = mode === "optimized" || Boolean(process.env.MCITY_OPT);
+  const publicDir = process.env.MCITY_NO_PUBLIC ? false : path.join(here, optimized ? "public-opt" : "public");
+  return {
+    ...baseConfig,
+    publicDir,
+    plugins: [webpFallback(publicDir), precompress()],
+  };
 });
