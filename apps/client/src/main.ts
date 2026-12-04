@@ -6,6 +6,7 @@ import { MAP_COLS, MAP_ROWS, TILE } from "./game/geometry";
 import { loadDefinitions } from "./model/definitions";
 import { GameConnection } from "./net/protocol";
 import { initUI } from "./ui";
+import { readPlayerSettings } from "./ui/hud/player-settings";
 import { CityView } from "./view/city";
 import { SpriteLibrary } from "./view/sprites";
 import { TrafficView } from "./view/traffic";
@@ -21,10 +22,12 @@ async function boot(): Promise<void> {
   const app = new Application();
   await app.init({ resizeTo: window, background: 0x1d2a1f, antialias: false, resolution: Math.min(window.devicePixelRatio || 1, MAX_RESOLUTION), autoDensity: true });
   host.appendChild(app.canvas);
+  const playerSettings = readPlayerSettings();
+  app.ticker.maxFPS = playerSettings.frameRate;
   let lastInput = Date.now();
   const touch = (): void => {
     lastInput = Date.now();
-    app.ticker.maxFPS = 0; // uncapped (display refresh) while the player interacts
+    app.ticker.maxFPS = playerSettings.frameRate;
   };
   for (const ev of ["pointerdown", "pointermove", "wheel", "keydown", "touchstart"]) window.addEventListener(ev, touch, { passive: true });
   window.setInterval(() => {
@@ -58,6 +61,7 @@ async function boot(): Promise<void> {
   await traffic.start();
 
   const audio = new AudioManager();
+  audio.setVolume(playerSettings.master * playerSettings.music / 10000, playerSettings.master * playerSettings.effects / 10000);
   audio.applyConfig((config?._dat ?? {}) as Record<string, string>);
   // DollarsGame.as:1640: once per session, when the world is shown (owner role): TASK_LOAD_SUCCESS {sig} (Server.java:466 resets load_fails).
   game.sendCommand(game.commands.loadSuccess());
@@ -112,7 +116,7 @@ async function boot(): Promise<void> {
   root.id = "ui-root";
   root.style.cssText = "position:fixed;inset:0;pointer-events:none;overflow:hidden";
   document.body.appendChild(root);
-  await initUI({ game, conn, defs, audio, city, root });
+  await initUI({ game, conn, defs, audio, city, root, playerSettings, setFrameRate: touch });
 
   const debug = installDebugPanel(game);
   (window as unknown as { __mcity: unknown }).__mcity = { conn, game, state: game.state, city, defs, traffic, audio, debug };

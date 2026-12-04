@@ -1,14 +1,10 @@
-/**
- * Options panel, port of GUI/hud/OptionsPanel (hud.swf `options_panel`): zoom in/out, fullscreen, music, sound, quality and a
- * show/hide toggle. Music/sound/quality persist through update_profile gameConfig (Dollars.updateGameConfig).
- */
-import { Button } from "../../gui/button";
-import { getText } from "../../gui/i18n";
+import { Button, playUiSound } from "../../gui/button";
 import { Widget, localBounds } from "../../gui/widget";
 import { uiBus } from "../bus";
 import type { UiContext } from "../context";
+import { savePlayerSettings, type VolumeChannel } from "./player-settings";
 import { getQuality, persistGameConfig, setQualityLocal } from "./settings";
-import { FrameClip } from "./util";
+import "./options.css";
 
 const ZOOM_MIN = 0.3;
 const ZOOM_MAX = 3;
@@ -16,9 +12,6 @@ const ZOOM_MAX = 3;
 export class OptionsPanel {
   readonly el: HTMLElement;
   private w!: Widget;
-  private expanded = false; // OptionsPanel.as:71 mOptionsVisible = false
-  private clips: Record<"music" | "volume", FrameClip[]> = { music: [], volume: [] };
-  private shown: Button[] = [];
 
   private constructor(private readonly ctx: UiContext) {
     this.el = document.createElement("div");
@@ -27,102 +20,162 @@ export class OptionsPanel {
   }
 
   static async create(ctx: UiContext): Promise<OptionsPanel> {
-    const o = new OptionsPanel(ctx);
-    await o.build();
-    return o;
+    const panel = new OptionsPanel(ctx);
+    await panel.build();
+    return panel;
   }
 
   private async build(): Promise<void> {
-    const { audio, game, city } = this.ctx;
+    const { audio, game, city, playerSettings, setFrameRate } = this.ctx;
     const w = (this.w = await Widget.create("hud", "options_panel"));
     this.el.appendChild(w.root);
-    const mk = (name: string, tip: string, fn: () => void): Button => {
-      const b = new Button(w.part(name));
-      if (tip) b.setTip(tip);
-      b.onClick(fn);
-      return b;
-    };
-    const zoomBy = (f: number): void => {
-      const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, city.world.scale.x * f)) / city.world.scale.x;
+    for (const name of ["zoomin", "zoomout", "fullscreen", "music", "volume", "quality"]) w.part(name).setVisible(false);
+    (w.root.firstElementChild as HTMLElement | null)?.style.setProperty("display", "none");
+
+    const dialog = document.createElement("dialog");
+    dialog.className = "mc-game-settings";
+    dialog.setAttribute("aria-labelledby", "mc-game-settings-title");
+    const title = document.createElement("h2");
+    title.id = "mc-game-settings-title";
+    title.textContent = "Settings";
+
+    const audioGroup = document.createElement("fieldset");
+    const audioTitle = document.createElement("legend");
+    audioTitle.textContent = "Audio";
+    audioGroup.append(audioTitle,
+      this.volumeSlider("master", "Master volume"),
+      this.volumeSlider("music", "Music volume"),
+      this.volumeSlider("effects", "Sound effects volume"));
+    const music = this.toggle("Music enabled", audio.musicOn, (checked) => audio.setMusicOn(checked));
+    const sound = this.toggle("Sound effects enabled", audio.sfxOn, (checked) => audio.setSfxOn(checked));
+    audioGroup.append(music, sound);
+
+    const displayGroup = document.createElement("fieldset");
+    const displayTitle = document.createElement("legend");
+    displayTitle.textContent = "Display";
+    const rate = document.createElement("select");
+    for (const fps of [30, 60] as const) {
+      rate.add(new Option(`${fps} FPS`, String(fps), false, fps === playerSettings.frameRate));
+    }
+    rate.addEventListener("change", () => {
+      playerSettings.frameRate = rate.value === "30" ? 30 : 60;
+      setFrameRate(playerSettings.frameRate);
+      savePlayerSettings(playerSettings);
+    });
+    const rateLabel = document.createElement("label");
+    rateLabel.className = "mc-settings-control";
+    rateLabel.append("Frame rate", rate);
+    const effects = this.toggle("City animations and effects", getQuality() === "high", (checked) => {
+      setQualityLocal(checked ? "high" : "low");
+      persistGameConfig(game, audio);
+    });
+    displayGroup.append(displayTitle, rateLabel, effects);
+
+    const zoomBy = (factor: number): void => {
+      const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, city.world.scale.x * factor)) / city.world.scale.x;
       const cx = window.innerWidth / 2;
       const cy = window.innerHeight / 2;
       city.world.x = cx - (cx - city.world.x) * k;
       city.world.y = cy - (cy - city.world.y) * k;
       city.world.scale.set(city.world.scale.x * k);
     };
-    const zi = mk("zoomin", getText("TID_HINT_BUTTON_ZOOMIN"), () => zoomBy(1.25));
-    const zo = mk("zoomout", getText("TID_HINT_BUTTON_ZOOMOUT"), () => zoomBy(0.8));
-    const fs = mk("fullscreen", getText("TID_HINT_BUTTON_FULLSCREEN"), () => {
-      if (document.fullscreenElement) void document.exitFullscreen();
-      else void document.documentElement.requestFullscreen?.();
+    const actions = document.createElement("div");
+    actions.className = "mc-settings-actions";
+    actions.append(
+      this.action("Zoom in", () => zoomBy(1.25)),
+      this.action("Zoom out", () => zoomBy(0.8)),
+      this.action("Full screen", () => {
+        if (document.fullscreenElement) void document.exitFullscreen();
+        else void document.documentElement.requestFullscreen?.();
+      }),
+      this.action("Done", () => dialog.close()),
+    );
+
+    dialog.append(title, audioGroup, displayGroup, actions);
+    this.el.appendChild(dialog);
+    const toggle = new Button(w.part("options"));
+    toggle.setTip("Settings");
+    const gear = toggle.el.querySelector<HTMLElement>(".g-btnhit")!;
+    gear.tabIndex = 0;
+    gear.setAttribute("role", "button");
+    gear.setAttribute("aria-label", "Settings");
+    gear.setAttribute("aria-haspopup", "dialog");
+    const show = (): void => {
+      if (dialog.open) return;
+      dialog.showModal();
+      dialog.querySelector("input")?.focus();
+    };
+    toggle.onClick(show);
+    gear.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      toggle.click();
     });
-    const music = mk("music", getText("TID_HINT_BUTTON_MUSIC_ON"), () => {
-      audio.setMusicOn(!audio.musicOn);
-      this.sync();
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") event.stopPropagation();
     });
-    const sound = mk("volume", getText("TID_HINT_BUTTON_SOUND_ON"), () => {
-      audio.setSfxOn(!audio.sfxOn);
-      this.sync();
-    });
-    const quality = mk("quality", getText("TID_HINT_BUTTON_QUALITY"), () => {
-      setQualityLocal(getQuality() === "high" ? "low" : "high");
-      persistGameConfig(game, audio);
-    });
-    const toggle = mk("options", getText("TID_HINT_BUTTON_OPTIONS_HIDE"), () => {
-      this.expanded = !this.expanded;
-      toggle.setTip(getText(this.expanded ? "TID_HINT_BUTTON_OPTIONS_HIDE" : "TID_HINT_BUTTON_OPTIONS_SHOW"));
-      this.applyExpanded();
-    });
-    this.shown = [zi, zo, fs, music, sound, quality];
-    // music/volume buttons show frame 0 = on, 1 = off (Button_music / Button_volume have 2 frames).
-    for (const [k, name] of [["music", "music"], ["volume", "volume"]] as const) {
-      for (const bt of w.partsNamed("ButtonText")) {
-        if (bt.el.closest(`[data-n="${name}"]`) || isInside(bt, w.part(name))) this.clips[k].push(new FrameClip("hud", bt));
-      }
-    }
-    // Persist toggles through update_profile gameConfig (AudioManager.onConfigChange).
+    dialog.addEventListener("close", () => gear.focus());
+    uiBus.on("openOptions", show);
+
     audio.onConfigChange = () => persistGameConfig(game, audio);
-    // Initial values from get_game_config.
     try {
       const cfg = ((await this.ctx.conn.query("get_game_config"))?._dat ?? {}) as Record<string, string>;
       setQualityLocal(cfg.quality === "0" ? "low" : "high");
+      effects.querySelector("input")!.checked = getQuality() === "high";
     } catch {
-      /* default high */
+      // Keep the default scene quality.
     }
     document.addEventListener("fullscreenchange", () => this.layout());
-    this.sync();
-    this.applyExpanded();
-    uiBus.on("openOptions", () => {
-      this.expanded = true;
-      this.applyExpanded();
-    });
     this.layout();
   }
 
-  private applyExpanded(): void {
-    const w = this.w;
-    for (const n of ["zoomin", "zoomout", "fullscreen", "music", "volume", "quality"]) w.part(n).setVisible(this.expanded);
-    w.node.children[0] && (w.root.firstElementChild as HTMLElement | null)?.style.setProperty("display", this.expanded ? "" : "none");
+  private volumeSlider(channel: VolumeChannel, name: string): HTMLLabelElement {
+    const { audio, playerSettings } = this.ctx;
+    const label = document.createElement("label");
+    label.className = "mc-settings-volume";
+    const value = document.createElement("output");
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = "100";
+    slider.value = String(playerSettings[channel]);
+    slider.setAttribute("aria-label", name);
+    value.textContent = `${slider.value}%`;
+    slider.addEventListener("input", () => {
+      playerSettings[channel] = slider.valueAsNumber;
+      value.textContent = `${slider.value}%`;
+      audio.setVolume(playerSettings.master * playerSettings.music / 10000, playerSettings.master * playerSettings.effects / 10000);
+      savePlayerSettings(playerSettings);
+    });
+    label.append(name, value, slider);
+    return label;
   }
 
-  /** Music/sound icons show the "off" frame when muted. */
-  sync(): void {
-    const { audio } = this.ctx;
-    for (const c of this.clips.music) c.goto(audio.musicOn ? 0 : 1);
-    for (const c of this.clips.volume) c.goto(audio.sfxOn ? 0 : 1);
+  private toggle(name: string, checked: boolean, change: (checked: boolean) => void): HTMLLabelElement {
+    const label = document.createElement("label");
+    label.className = "mc-settings-control";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = checked;
+    input.addEventListener("change", () => change(input.checked));
+    label.append(name, input);
+    return label;
   }
 
-  /** Bottom-right corner of the window. */
+  private action(name: string, run: () => void): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = name;
+    button.addEventListener("click", () => {
+      playUiSound("click");
+      run();
+    });
+    return button;
+  }
+
   layout(): void {
-    // OptionsPanel.resize :261: y = stageHeight (the clip's art sits above, bounds y ~ -193); the gear is the right-most button and
-    // touches the right edge of the 760 px stage (oracle fresh-boot/post-tutorial: gear at stage x 736..760, y ~ 395..421).
     const b = localBounds(this.w.node, false) ?? [578, -193, 790, -160];
     const x = Math.round((window.innerWidth + 760) / 2 - b[2]);
-    const y = Math.round(window.innerHeight);
-    this.el.style.transform = `translate(${x}px,${y}px)`;
+    this.el.style.transform = `translate(${x}px,${Math.round(window.innerHeight)}px)`;
   }
-}
-
-function isInside(part: { el: HTMLElement }, container: { el: HTMLElement }): boolean {
-  return container.el.contains(part.el);
 }
