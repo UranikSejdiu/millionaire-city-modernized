@@ -173,8 +173,8 @@
       "content-type": "image/x-icon",
       "cache-control": "public, max-age=0"
     },
-    "sha256": "8c273b0a53e182e3d63a6978f6ceafe4650ebdd2d838202a85d16f5dcb255c03",
-    "length": 285478
+    "sha256": "9751d3a9553c7b63e20d7161049b9ecdd7c8f66a8404ac4aeffe0fd4654a002e",
+    "length": 115379
   },
   "GET feed-existing": {
     "status": 200,
