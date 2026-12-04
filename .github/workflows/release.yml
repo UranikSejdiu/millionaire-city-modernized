@@ -104,7 +104,9 @@ jobs:
     name: Sign and verify Android
     needs: [android, tests]
     runs-on: ubuntu-24.04
-    environment: android-release
+    environment:
+      name: android-release
+      deployment: false
     permissions: {}
     steps:
       - uses: actions/download-artifact@v4
