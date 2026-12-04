@@ -90,6 +90,7 @@ apps/server-rs/target*/
 !apps/server-rs/tests/fixtures/*.sqlite
 android/.gradle/
 android/local.properties
+android/build/
 android/app/build/
 android/native/target/
 android/.signing/
