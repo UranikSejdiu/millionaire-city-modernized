@@ -231,7 +231,7 @@ function installStyle(): void {
   if (styled) return;
   styled = true;
   const s = document.createElement("style");
-  // Friends bar, options panel and the HUD counters ignore the mouse during the tutorial (Tutorial.disableButtons).
-  s.textContent = ".mc-tut-lock .mc-actions{display:none!important}.mc-tut-lock .mc-friends *,.mc-tut-lock .mc-options *,.mc-tut-lock .mc-hud *{pointer-events:none!important}";
+  // Keep Settings usable so a player can import a city during the tutorial.
+  s.textContent = ".mc-tut-lock .mc-actions{display:none!important}.mc-tut-lock .mc-friends *,.mc-tut-lock .mc-hud *{pointer-events:none!important}";
   document.head.appendChild(s);
 }
